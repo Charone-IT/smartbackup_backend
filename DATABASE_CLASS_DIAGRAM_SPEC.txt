@@ -1,0 +1,602 @@
+@startuml SmartBackup_Backend_Database_Class_Diagram
+
+' SMARTBACKUP BACKEND DATABASE / CLASS DIAGRAM SPECIFICATION
+' Prepared: 2026-07-01
+'
+' This file is valid PlantUML text. Paste it into PlantUML to generate a
+' class diagram, or use the declarations as a reference in another diagram tool.
+'
+' IMPORTANT:
+' - Database tables contain columns and constraints, not object methods.
+' - The methods below are the proposed methods on the corresponding Laravel
+'   Eloquent models/domain classes.
+' - Generic inherited Eloquent methods such as save(), create(), update(), and
+'   delete() are not repeated on every model.
+' - All application timestamps are UTC.
+' - "VECTOR(D)" means VECTOR(AI_EMBEDDING_DIMENSIONS). D must match the selected
+'   embedding model and cannot be changed without a controlled reindex.
+'
+' COLUMN MARKERS
+' [PK]       Primary key
+' [FK]       Foreign key
+' [UQ]       Unique constraint
+' [IDX]      Database index
+' [NULL]     Nullable
+' [DEFAULT]  Default value
+' [DERIVED]  Cached/derived value maintained by application logic
+
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+skinparam shadowing false
+
+package "Application enums" {
+
+  enum BackupFrequency {
+    realtime
+    daily
+    weekly
+    manual
+  }
+
+  enum BackupNetwork {
+    wifi
+    any
+  }
+
+  enum StorageDestination {
+    cloud
+  }
+
+  enum BackupSessionStatus {
+    open
+    processing
+    completed
+    partial
+    failed
+    cancelled
+  }
+
+  enum FileCategory {
+    document
+    image
+    video
+    audio
+    archive
+    other
+  }
+
+  enum AiIndexingStatus {
+    not_requested
+    queued
+    extracting
+    describing
+    embedding
+    indexed
+    skipped_type
+    skipped_size
+    not_consented
+    failed
+  }
+}
+
+package "Identity and authentication" {
+
+  class "users" as User <<Eloquent model>> {
+    + id: BIGINT [PK]
+    + public_id: UUID [UQ]
+    + name: VARCHAR(120)
+    + email: VARCHAR(254) [UQ]
+    + email_verified_at: TIMESTAMPTZ [NULL]
+    + password: VARCHAR(255)
+    + ai_indexing_consent: BOOLEAN [DEFAULT false]
+    + ai_consent_at: TIMESTAMPTZ [NULL]
+    + remember_token: VARCHAR(100) [NULL]
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + getRouteKeyName(): string
+    + backupPolicy(): HasOne
+    + backupSessions(): HasMany
+    + files(): HasMany
+    + searchQueries(): HasMany
+    + tokens(): MorphMany
+    + notifications(): MorphMany
+    + idempotencyKeys(): HasMany
+    + grantAiConsent(at: DateTime): void
+    + revokeAiConsent(): void
+    + hasAiConsent(): bool
+    + revokeAllTokens(): int
+  }
+
+  class "personal_access_tokens" as PersonalAccessToken <<Sanctum model>> {
+    + id: BIGINT [PK]
+    + tokenable_type: VARCHAR(255) [IDX]
+    + tokenable_id: BIGINT [IDX]
+    + name: VARCHAR(255)
+    + token: CHAR(64) [UQ]
+    + abilities: TEXT [NULL]
+    + last_used_at: TIMESTAMPTZ [NULL]
+    + expires_at: TIMESTAMPTZ [NULL] [IDX]
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + tokenable(): MorphTo
+    + can(ability: string): bool
+    + cant(ability: string): bool
+    + isExpired(): bool
+  }
+
+  class "password_reset_tokens" as PasswordResetToken <<Framework table>> {
+    + email: VARCHAR(254) [PK]
+    + token: VARCHAR(255)
+    + created_at: TIMESTAMPTZ [NULL]
+  }
+
+  class "sessions" as Session <<Framework table>> {
+    + id: VARCHAR(255) [PK]
+    + user_id: BIGINT [FK] [NULL] [IDX]
+    + ip_address: VARCHAR(45) [NULL]
+    + user_agent: TEXT [NULL]
+    + payload: TEXT
+    + last_activity: INTEGER [IDX]
+  }
+}
+
+package "Backup configuration and execution" {
+
+  class "backup_policies" as BackupPolicy <<Eloquent model>> {
+    + id: BIGINT [PK]
+    + public_id: UUID [UQ]
+    + user_id: BIGINT [FK] [UQ]
+    + frequency: VARCHAR(20) [DEFAULT realtime]
+    + network: VARCHAR(20) [DEFAULT wifi]
+    + minimum_battery_percent: SMALLINT [DEFAULT 30]
+    + destination: VARCHAR(20) [DEFAULT cloud]
+    + maximum_file_bytes: BIGINT [DEFAULT 524288000]
+    + included_types: JSONB [DEFAULT []]
+    + excluded_paths: JSONB [DEFAULT []]
+    + ai_indexing_enabled: BOOLEAN [DEFAULT true]
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + getRouteKeyName(): string
+    + user(): BelongsTo
+    + replaceSettings(input: array): self
+    + includesCategory(category: FileCategory): bool
+    + excludesPath(relativePath: string): bool
+    + permitsFile(sizeBytes: int, category: FileCategory): bool
+    + shouldRequestAiIndexing(): bool
+  }
+
+  class "backup_sessions" as BackupSession <<Eloquent model>> {
+    + id: BIGINT [PK]
+    + public_id: UUID [UQ]
+    + user_id: BIGINT [FK] [IDX]
+    + client_session_id: UUID
+    + status: VARCHAR(20) [DEFAULT open] [IDX]
+    + started_at: TIMESTAMPTZ
+    + completed_at: TIMESTAMPTZ [NULL]
+    + files_discovered: INTEGER [DEFAULT 0]
+    + files_uploaded: INTEGER [DEFAULT 0]
+    + files_failed: INTEGER [DEFAULT 0]
+    + bytes_uploaded: BIGINT [DEFAULT 0]
+    + error_summary: TEXT [NULL]
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + getRouteKeyName(): string
+    + user(): BelongsTo
+    + versions(): HasMany
+    + scopeForUser(query: Builder, userId: int): Builder
+    + canTransitionTo(status: BackupSessionStatus): bool
+    + transitionTo(status: BackupSessionStatus): void
+    + startProcessing(): void
+    + recordSuccessfulUpload(sizeBytes: int): void
+    + recordFailedUpload(): void
+    + complete(): void
+    + markPartial(summary: string): void
+    + fail(summary: string): void
+    + cancel(): void
+    + reopenForRetry(): void
+    + completionPercentage(): float
+  }
+}
+
+package "Files and immutable versions" {
+
+  class "files" as FileRecord <<Eloquent model>> {
+    + id: BIGINT [PK]
+    + public_id: UUID [UQ]
+    + user_id: BIGINT [FK] [IDX]
+    + client_file_id: VARCHAR(255) [NULL]
+    + name: VARCHAR(255)
+    + relative_path: TEXT
+    + extension: VARCHAR(32) [NULL]
+    + mime_type: VARCHAR(255)
+    + category: VARCHAR(20) [IDX]
+    + latest_version_id: BIGINT [FK] [NULL] [IDX]
+    + version_count: INTEGER [DEFAULT 0] [DERIVED]
+    + deleted_at: TIMESTAMPTZ [NULL] [IDX]
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + getRouteKeyName(): string
+    + user(): BelongsTo
+    + versions(): HasMany
+    + latestVersion(): BelongsTo
+    + scopeForUser(query: Builder, userId: int): Builder
+    + scopeActive(query: Builder): Builder
+    + scopeOnlyTrash(query: Builder): Builder
+    + scopeInCategory(query: Builder, category: FileCategory): Builder
+    + rename(name: string): void
+    + moveTo(relativePath: string): void
+    + moveToTrash(): void
+    + restoreFromTrash(): void
+    + nextVersionNumber(): int
+    + setLatestVersion(version: FileVersion): void
+    + recomputeVersionStats(): void
+    + isTrashed(): bool
+  }
+
+  class "file_versions" as FileVersion <<Eloquent model>> {
+    + id: BIGINT [PK]
+    + public_id: UUID [UQ]
+    + file_id: BIGINT [FK] [IDX]
+    + backup_session_id: BIGINT [FK] [NULL] [IDX]
+    + client_upload_id: UUID
+    + version_number: INTEGER
+    + disk: VARCHAR(50)
+    + storage_key: TEXT [UQ]
+    + original_name: VARCHAR(255)
+    + server_mime_type: VARCHAR(255)
+    + size_bytes: BIGINT
+    + sha256: CHAR(64) [IDX]
+    + source_modified_at: TIMESTAMPTZ [NULL]
+    + ai_status: VARCHAR(30) [DEFAULT not_requested] [IDX]
+    + ai_failure_code: VARCHAR(100) [NULL]
+    + ai_failure_message: TEXT [NULL]
+    + indexed_at: TIMESTAMPTZ [NULL]
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + getRouteKeyName(): string
+    + file(): BelongsTo
+    + backupSession(): BelongsTo
+    + contentIndex(): HasOne
+    + scopeCurrent(query: Builder): Builder
+    + scopeWithAiStatus(query: Builder, status: AiIndexingStatus): Builder
+    + isCurrent(): bool
+    + hasSameContentAs(version: FileVersion): bool
+    + canTransitionAiTo(status: AiIndexingStatus): bool
+    + transitionAiTo(status: AiIndexingStatus): void
+    + queueForIndexing(): void
+    + markAiSkipped(status: AiIndexingStatus): void
+    + markAiFailed(code: string, safeMessage: string): void
+    + markIndexed(at: DateTime): void
+    + clearAiFailure(): void
+  }
+}
+
+package "AI content index and search" {
+
+  class "file_content_indexes" as FileContentIndex <<Eloquent model>> {
+    + id: BIGINT [PK]
+    + file_version_id: BIGINT [FK] [UQ]
+    + description: TEXT
+    + keywords: JSONB [DEFAULT []]
+    + language: VARCHAR(16)
+    + embedding: VECTOR(D)
+    + description_model: VARCHAR(120)
+    + embedding_model: VARCHAR(120)
+    + content_hash: CHAR(64) [IDX]
+    + provider_request_id: VARCHAR(255) [NULL]
+    + input_tokens: INTEGER [NULL]
+    + indexed_at: TIMESTAMPTZ
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + version(): BelongsTo
+    + chunks(): HasMany
+    + scopeForEmbeddingModel(query: Builder, model: string): Builder
+    + scopeNearestTo(query: Builder, vector: array, limit: int): Builder
+    + usesModel(model: string, dimensions: int): bool
+    + replaceMetadata(description: string, keywords: array, language: string): void
+    + replaceChunks(chunks: array): void
+    + cosineSimilarityTo(vector: array): float
+  }
+
+  class "file_content_chunks" as FileContentChunk <<Eloquent model>> {
+    + id: BIGINT [PK]
+    + file_content_index_id: BIGINT [FK] [IDX]
+    + sequence: INTEGER
+    + snippet: TEXT
+    + embedding: VECTOR(D)
+    + embedding_model: VARCHAR(120)
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + contentIndex(): BelongsTo
+    + scopeNearestTo(query: Builder, vector: array, limit: int): Builder
+    + cosineSimilarityTo(vector: array): float
+  }
+
+  class "search_queries" as SearchQuery <<Eloquent model>> {
+    + id: BIGINT [PK]
+    + public_id: UUID [UQ]
+    + user_id: BIGINT [FK] [IDX]
+    + query: TEXT
+    + filters: JSONB [DEFAULT {}]
+    + result_count: INTEGER [DEFAULT 0]
+    + duration_ms: INTEGER
+    + top_score: NUMERIC(6,5) [NULL]
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + getRouteKeyName(): string
+    + user(): BelongsTo
+    + scopeForUser(query: Builder, userId: int): Builder
+    + scopeRecent(query: Builder, limit: int): Builder
+    + normalizedQuery(): string
+    + recordOutcome(resultCount: int, durationMs: int, topScore: float): void
+  }
+}
+
+package "Notifications and request idempotency" {
+
+  class "notifications" as DatabaseNotification <<Laravel notification model>> {
+    + id: UUID [PK]
+    + type: VARCHAR(255)
+    + notifiable_type: VARCHAR(255) [IDX]
+    + notifiable_id: BIGINT [IDX]
+    + data: JSONB
+    + read_at: TIMESTAMPTZ [NULL] [IDX]
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + notifiable(): MorphTo
+    + markAsRead(): void
+    + markAsUnread(): void
+    + read(): bool
+    + unread(): bool
+  }
+
+  class "idempotency_keys" as IdempotencyKey <<Eloquent model>> {
+    + id: BIGINT [PK]
+    + user_id: BIGINT [FK] [NULL] [IDX]
+    + actor_scope: VARCHAR(255)
+    + route_fingerprint: VARCHAR(255)
+    + key_hash: CHAR(64)
+    + request_hash: CHAR(64)
+    + response_status: SMALLINT [NULL]
+    + response_body: JSONB [NULL]
+    + resource_type: VARCHAR(255) [NULL]
+    + resource_public_id: UUID [NULL]
+    + locked_at: TIMESTAMPTZ [NULL]
+    + expires_at: TIMESTAMPTZ [IDX]
+    + created_at: TIMESTAMPTZ
+    + updated_at: TIMESTAMPTZ
+    --
+    + user(): BelongsTo
+    + scopeForRequest(query: Builder, actorScope: string, route: string, keyHash: string): Builder
+    + isExpired(): bool
+    + requestMatches(requestHash: string): bool
+    + acquireLock(at: DateTime): bool
+    + storeResponse(status: int, body: array, resourceType: string, resourceId: UUID): void
+    + replayResponse(): HttpResponse
+  }
+}
+
+package "Laravel queue, cache, and migration support" {
+
+  class "jobs" as Job <<Framework table>> {
+    + id: BIGINT [PK]
+    + queue: VARCHAR(255) [IDX]
+    + payload: TEXT
+    + attempts: SMALLINT
+    + reserved_at: INTEGER [NULL]
+    + available_at: INTEGER
+    + created_at: INTEGER
+  }
+
+  class "job_batches" as JobBatch <<Framework table>> {
+    + id: VARCHAR(255) [PK]
+    + name: VARCHAR(255)
+    + total_jobs: INTEGER
+    + pending_jobs: INTEGER
+    + failed_jobs: INTEGER
+    + failed_job_ids: TEXT
+    + options: TEXT [NULL]
+    + cancelled_at: INTEGER [NULL]
+    + created_at: INTEGER
+    + finished_at: INTEGER [NULL]
+  }
+
+  class "failed_jobs" as FailedJob <<Framework table>> {
+    + id: BIGINT [PK]
+    + uuid: VARCHAR(255) [UQ]
+    + connection: TEXT
+    + queue: TEXT
+    + payload: TEXT
+    + exception: TEXT
+    + failed_at: TIMESTAMP [DEFAULT CURRENT_TIMESTAMP]
+  }
+
+  class "cache" as CacheEntry <<Framework table>> {
+    + key: VARCHAR(255) [PK]
+    + value: TEXT
+    + expiration: INTEGER [IDX]
+  }
+
+  class "cache_locks" as CacheLock <<Framework table>> {
+    + key: VARCHAR(255) [PK]
+    + owner: VARCHAR(255)
+    + expiration: INTEGER [IDX]
+  }
+
+  class "migrations" as MigrationRecord <<Framework table>> {
+    + id: INTEGER [PK]
+    + migration: VARCHAR(255)
+    + batch: INTEGER
+  }
+}
+
+' ---------------------------------------------------------------------------
+' RELATIONSHIPS AND MULTIPLICITIES
+' ---------------------------------------------------------------------------
+
+User "1" -- "0..1" BackupPolicy : owns >
+User "1" -- "0..*" BackupSession : starts >
+User "1" -- "0..*" FileRecord : owns >
+User "1" -- "0..*" SearchQuery : performs >
+User "1" -- "0..*" IdempotencyKey : creates >
+
+User "0..*" .. "0..*" PersonalAccessToken : tokenable polymorphic
+User "0..1" -- "0..*" Session : authenticates >
+User "0..*" .. "0..*" DatabaseNotification : notifiable polymorphic
+
+BackupSession "0..1" -- "0..*" FileVersion : contains uploads >
+
+FileRecord "1" -- "1..*" FileVersion : has immutable versions >
+FileRecord "1" --> "0..1" FileVersion : latest_version_id >
+
+FileVersion "1" -- "0..1" FileContentIndex : indexed as >
+FileContentIndex "1" -- "0..*" FileContentChunk : split into >
+
+BackupPolicy ..> BackupFrequency
+BackupPolicy ..> BackupNetwork
+BackupPolicy ..> StorageDestination
+BackupSession ..> BackupSessionStatus
+FileRecord ..> FileCategory
+FileVersion ..> AiIndexingStatus
+
+' ---------------------------------------------------------------------------
+' DATABASE CONSTRAINTS AND INDEXES NOT EXPRESSIBLE AS SIMPLE ATTRIBUTES
+' ---------------------------------------------------------------------------
+
+note right of User
+  UNIQUE lower(email)
+  public_id generated on create
+  Deleting a user queues removal of:
+  tokens, policies, sessions, files,
+  vectors, notifications, and objects.
+end note
+
+note right of BackupPolicy
+  UNIQUE(user_id)
+  CHECK minimum_battery_percent BETWEEN 0 AND 100
+  CHECK maximum_file_bytes > 0
+  included_types must be a JSON array
+  excluded_paths must be a JSON array
+end note
+
+note right of BackupSession
+  UNIQUE(user_id, client_session_id)
+  CHECK all counters >= 0
+  CHECK bytes_uploaded >= 0
+  status restricted to BackupSessionStatus
+end note
+
+note right of FileRecord
+  UNIQUE(user_id, client_file_id)
+  PostgreSQL allows multiple NULL client_file_id values.
+  relative_path is a display path, never a server path.
+  Soft deletion does not delete versions immediately.
+end note
+
+note right of FileVersion
+  UNIQUE(file_id, version_number)
+  UNIQUE(file_id, client_upload_id)
+  UNIQUE(storage_key)
+  CHECK version_number > 0
+  CHECK size_bytes >= 0
+  sha256 must contain 64 lowercase hex characters.
+  A current version cannot be deleted.
+  Physical storage deletion runs asynchronously.
+end note
+
+note right of FileContentIndex
+  UNIQUE(file_version_id)
+  HNSW INDEX embedding vector_cosine_ops
+  keywords must be a JSON array.
+  Full extracted file text is not retained by default.
+end note
+
+note right of FileContentChunk
+  UNIQUE(file_content_index_id, sequence)
+  CHECK sequence >= 0
+  HNSW INDEX embedding vector_cosine_ops
+end note
+
+note right of SearchQuery
+  top_score is normalized to [0, 1].
+  match_percentage = round(top_score * 100, 1)
+  filters must be a JSON object.
+end note
+
+note right of IdempotencyKey
+  UNIQUE(actor_scope, route_fingerprint, key_hash)
+  key_hash stores SHA-256 of the supplied key.
+  request_hash prevents replay with different input.
+  Expired rows are removed by a scheduled cleanup.
+end note
+
+note bottom of DatabaseNotification
+  INDEX(notifiable_type, notifiable_id)
+  The polymorphic target is a user in this prototype.
+end note
+
+note bottom of PersonalAccessToken
+  INDEX(tokenable_type, tokenable_id)
+  Plain token values are returned only once.
+  Only SHA-256 token hashes are stored.
+end note
+
+note bottom of PasswordResetToken
+  Managed by Laravel password broker.
+  No application Eloquent model is required.
+end note
+
+note bottom of Session
+  Managed by Laravel's database session driver.
+  Mobile API authentication uses Sanctum tokens,
+  not this table.
+end note
+
+note bottom of Job
+  jobs, job_batches, and failed_jobs are managed
+  by Laravel's database queue. They do not need
+  application Eloquent models or domain methods.
+end note
+
+note bottom of CacheEntry
+  cache and cache_locks are managed by Laravel's
+  database cache and lock drivers. They do not
+  need application Eloquent models.
+end note
+
+note bottom of MigrationRecord
+  Managed by Laravel's migration system.
+  Not part of the application domain.
+end note
+
+' ---------------------------------------------------------------------------
+' DELETE / FOREIGN KEY BEHAVIOR
+' ---------------------------------------------------------------------------
+'
+' users -> backup_policies:       ON DELETE CASCADE
+' users -> backup_sessions:       ON DELETE CASCADE
+' users -> files:                 ON DELETE CASCADE after storage cleanup job
+' users -> search_queries:        ON DELETE CASCADE
+' users -> idempotency_keys:      ON DELETE CASCADE (nullable for anonymous flow)
+' users -> sessions:              ON DELETE SET NULL
+' files -> file_versions:         ON DELETE CASCADE after storage cleanup job
+' files -> latest_version_id:     ON DELETE SET NULL
+' backup_sessions -> versions:    ON DELETE SET NULL
+' versions -> content_indexes:    ON DELETE CASCADE
+' content_indexes -> chunks:      ON DELETE CASCADE
+'
+' The circular files.latest_version_id foreign key should be added in a
+' separate migration after both files and file_versions exist.
+
+@enduml

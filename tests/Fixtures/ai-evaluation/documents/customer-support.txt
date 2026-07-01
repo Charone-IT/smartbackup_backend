@@ -1,0 +1,9 @@
+Customer Support Escalation Guide
+
+Priority-one tickets include complete service outages, confirmed data loss, and
+security incidents. They must be acknowledged within fifteen minutes and
+immediately escalated to the on-call engineer.
+
+Priority-two tickets affect important functionality without a complete outage.
+They require a response within two hours. Billing questions and feature
+requests are priority three and are handled during normal business hours.

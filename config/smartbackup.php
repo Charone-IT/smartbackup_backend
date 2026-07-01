@@ -1,0 +1,41 @@
+<?php
+
+return [
+    'api' => [
+        'version' => 'v1',
+    ],
+
+    'backup' => [
+        'max_file_bytes' => (int) env('BACKUP_MAX_FILE_BYTES', 524_288_000),
+    ],
+
+    'ai' => [
+        'enabled' => (bool) env('AI_ENABLED', true),
+        'provider' => env('AI_PROVIDER', 'openai'),
+        'description_model' => env('AI_DESCRIPTION_MODEL', 'gpt-5.4-mini'),
+        'embedding_model' => env('AI_EMBEDDING_MODEL', 'text-embedding-3-small'),
+        'embedding_dimensions' => (int) env('AI_EMBEDDING_DIMENSIONS', 1536),
+        'database_vector_dimensions' => (int) env(
+            'AI_DATABASE_VECTOR_DIMENSIONS',
+            env('AI_EMBEDDING_DIMENSIONS', 1536),
+        ),
+        'max_file_bytes' => (int) env('AI_MAX_FILE_BYTES', 10_485_760),
+        'max_extracted_characters' => (int) env('AI_MAX_EXTRACTED_CHARACTERS', 100_000),
+        'search' => [
+            'minimum_score' => (float) env('AI_SEARCH_MIN_SCORE', 0.35),
+            'semantic_weight' => (float) env('AI_SEARCH_SEMANTIC_WEIGHT', 0.85),
+            'lexical_weight' => (float) env('AI_SEARCH_LEXICAL_WEIGHT', 0.15),
+        ],
+        'provider_timeout_seconds' => (int) env('AI_PROVIDER_TIMEOUT_SECONDS', 30),
+        'provider_max_attempts' => (int) env('AI_PROVIDER_MAX_ATTEMPTS', 3),
+        'supported_mime_types' => [
+            'text/plain',
+            'text/markdown',
+            'application/pdf',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'text/csv',
+            'application/csv',
+            'application/json',
+        ],
+    ],
+];

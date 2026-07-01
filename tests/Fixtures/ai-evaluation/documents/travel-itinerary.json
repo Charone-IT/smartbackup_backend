@@ -1,0 +1,12 @@
+{
+  "trip": "Team planning retreat",
+  "destination": "Kribi, Cameroon",
+  "departure": "2026-10-16T08:00:00+01:00",
+  "return": "2026-10-18T17:30:00+01:00",
+  "hotel": "Ocean View Lodge",
+  "activities": [
+    "Quarterly planning workshop",
+    "Lobe Falls visit",
+    "Team dinner"
+  ]
+}

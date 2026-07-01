@@ -1,0 +1,50 @@
+[
+  {
+    "query": "How much money is assigned to advertising and events?",
+    "expected_files": ["marketing-budget-2025.txt"]
+  },
+  {
+    "query": "Which document mentions monthly budget variance approval?",
+    "expected_files": ["marketing-budget-2025.txt"]
+  },
+  {
+    "query": "How quickly must the database be recovered after an outage?",
+    "expected_files": ["disaster-recovery.md"]
+  },
+  {
+    "query": "Find the instructions for restoring PostgreSQL and queue workers.",
+    "expected_files": ["disaster-recovery.md"]
+  },
+  {
+    "query": "How many vacation days can carry over to next year?",
+    "expected_files": ["employee-handbook.txt"]
+  },
+  {
+    "query": "When is a medical note required for sick leave?",
+    "expected_files": ["employee-handbook.txt"]
+  },
+  {
+    "query": "When will Project Aurora become generally available?",
+    "expected_files": ["product-launch.csv"]
+  },
+  {
+    "query": "Who owns the security review before the product launch?",
+    "expected_files": ["product-launch.csv"]
+  },
+  {
+    "query": "Where is the October team retreat and which hotel is booked?",
+    "expected_files": ["travel-itinerary.json"]
+  },
+  {
+    "query": "Find the itinerary that includes a visit to Lobe Falls.",
+    "expected_files": ["travel-itinerary.json"]
+  },
+  {
+    "query": "What is the response time for a complete service outage?",
+    "expected_files": ["customer-support.txt"]
+  },
+  {
+    "query": "Which incidents must be escalated to the on-call engineer?",
+    "expected_files": ["customer-support.txt"]
+  }
+]
