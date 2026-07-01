@@ -22,11 +22,12 @@ and no domain migrations/models/controllers exist yet.
   `DB_CONNECTION=mysql` (port 3306). The roadmap and vector search **require
   PostgreSQL + pgvector**. Update `.env` / `.env.example`:
   `DB_CONNECTION=pgsql`, `DB_PORT=5432`, valid Postgres credentials.
-- [~] Confirm a PostgreSQL instance with the `pgvector` extension is available
+- [x] Confirm a PostgreSQL instance with the `pgvector` extension is available
   locally and in deployment (managed PG or a docker image such as `pgvector/pgvector`).
   `pgvector/pgvector:pg17` is configured in Compose and CI. The current
-  workstation has neither Docker nor native PostgreSQL, so the remote CI run is
-  the executable verification gate.
+  workstation has neither Docker nor native PostgreSQL; GitHub Actions run
+  `28495640326` verified the fresh PostgreSQL migration, vector extension, and
+  complete test suite against the same image.
 - [x] Fix `APP_NAME` / `APP_URL` (currently `Laravel` / a placeholder domain) if desired.
 
 ### Product/config decisions to lock in
@@ -39,6 +40,9 @@ and no domain migrations/models/controllers exist yet.
 - [x] Assemble a non-sensitive sample corpus + 10–20 expected search queries for evaluation.
 
 **Exit:** decisions recorded; Postgres+pgvector reachable; sample corpus exists.
+
+**Phase 0 status:** Complete on 2026-07-01. PostgreSQL/pgvector was verified in
+CI; developers need Docker or an existing PostgreSQL server to run it locally.
 
 ---
 
@@ -65,6 +69,10 @@ and no domain migrations/models/controllers exist yet.
 - [x] Optional: Docker Compose (app + Postgres/pgvector + Mailpit).
 
 **Exit:** health/capabilities tested; migrations run from empty DB; `auth:sanctum` protects a sample route.
+
+**Phase 1 status:** Complete on 2026-07-01. Local result: 13 passed tests,
+1 PostgreSQL-only test skipped, 85 assertions. CI result: Pint and the full
+PostgreSQL/pgvector migration/test jobs passed in run `28495640326`.
 
 ---
 

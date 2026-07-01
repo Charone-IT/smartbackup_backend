@@ -16,8 +16,11 @@
   is the authoritative migration and integration-test database.
 
 The repository provides both `compose.yaml` and a PostgreSQL/pgvector GitHub
-Actions service. This workstation does not currently have Docker or a native
-PostgreSQL service, so local PostgreSQL verification requires installing a
+Actions service. GitHub Actions run
+[`28495640326`](https://github.com/Charone-IT/smartbackup_backend/actions/runs/28495640326)
+successfully ran fresh migrations and the full test suite against
+`pgvector/pgvector:pg17`. This workstation does not currently have Docker or a
+native PostgreSQL service, so local PostgreSQL execution requires installing a
 Docker-compatible runtime or pointing `.env` to an existing PostgreSQL server.
 
 ## AI provider and models
