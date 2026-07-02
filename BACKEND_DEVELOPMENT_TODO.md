@@ -6,6 +6,15 @@
 default `User` model exists. Sanctum is **not** installed, there is **no** `/api/v1`,
 and no domain migrations/models/controllers exist yet.
 
+## Current status (updated 2026-07-01)
+
+- **Stack:** Laravel 12 · Sanctum · **MySQL 8** · database queue · **no Docker** (basic local setup).
+- **Search design:** embeddings stored as JSON; cosine similarity computed in the application layer.
+- **Done:** Phase 0 (infrastructure) · Phase 1 (API foundation) · Phase 2 (auth + account) · Phase 3 (backup policy + sessions) · Phase 4 (file CRUD + versioning).
+- **Health check:** 95 tests pass (SQLite in-memory), Pint passes, `migrate:fresh` runs cleanly on local MySQL 8.0.41; CI verifies fresh migrations against `mysql:8`.
+- **Branch:** `feature/prototype-backup-api`. Working tree has uncommitted changes (not yet committed).
+- **▶ Next up:** Phase 5 — Text extraction & AI indexing.
+
 ## How to use this file
 
 - Work top to bottom; phases are ordered by dependency.
@@ -17,18 +26,27 @@ and no domain migrations/models/controllers exist yet.
 
 ## ⚠️ Phase 0 — Decisions & infrastructure (0.5–1 day)
 
-### Blocking discrepancies to resolve first
-- [x] **Switch database from MySQL to PostgreSQL.** `.env` currently has
-  `DB_CONNECTION=mysql` (port 3306). The roadmap and vector search **require
-  PostgreSQL + pgvector**. Update `.env` / `.env.example`:
-  `DB_CONNECTION=pgsql`, `DB_PORT=5432`, valid Postgres credentials.
-- [x] Confirm a PostgreSQL instance with the `pgvector` extension is available
-  locally and in deployment (managed PG or a docker image such as `pgvector/pgvector`).
-  `pgvector/pgvector:pg17` is configured in Compose and CI. The current
-  workstation has neither Docker nor native PostgreSQL; GitHub Actions run
-  `28495640326` verified the fresh PostgreSQL migration, vector extension, and
-  complete test suite against the same image.
-- [x] Fix `APP_NAME` / `APP_URL` (currently `Laravel` / a placeholder domain) if desired.
+### Database & infrastructure decision (revised 2026-07-01)
+**Decision:** Use **MySQL 8** with a **basic local setup (PHP, Composer, MySQL,
+`php artisan serve`) — no Docker.** This reverses the earlier PostgreSQL/pgvector +
+Docker direction that was implemented in commits `006b189` / `b68d20d`.
+Because MySQL has no `pgvector`, embeddings are stored as JSON and cosine
+similarity is computed in the application layer (see Phase 5/6).
+
+- [x] Confirm MySQL is available locally (workstation already has MySQL; `.env`
+  originally targeted `smartbackup` on `root`).
+- [x] Fix `APP_NAME` / `APP_URL`.
+
+### ✅ Code reverted to MySQL + no Docker (applied 2026-07-01)
+- [x] `.env` + `.env.example`: `DB_CONNECTION=mysql`, `DB_PORT=3306`, MySQL creds.
+- [x] Removed the pgvector-extension migration (`..._enable_vector_extension.php`).
+- [x] Deleted Docker artifacts: `compose.yaml`, `docker/`, `.dockerignore`.
+- [x] Updated CI (`.github/workflows/backend.yml`): `mysql:8` service; `pdo_mysql`.
+- [x] Updated `README.md`: MySQL requirements + basic setup; Docker section removed.
+- [x] Updated `docs/architecture/PHASE_0_DECISIONS.md`: MySQL + app-side similarity.
+- [x] Removed `tests/Feature/Infrastructure/PostgresVectorExtensionTest.php`.
+- [x] Verified: connects to local MySQL 8.0.41, `php artisan migrate` applies
+  cleanly, 13 tests pass, Pint passes.
 
 ### Product/config decisions to lock in
 - [x] Choose AI provider + models (description model, embedding model, embedding
@@ -39,10 +57,11 @@ and no domain migrations/models/controllers exist yet.
 - [x] Create implementation branch: `feature/prototype-backup-api`.
 - [x] Assemble a non-sensitive sample corpus + 10–20 expected search queries for evaluation.
 
-**Exit:** decisions recorded; Postgres+pgvector reachable; sample corpus exists.
+**Exit:** decisions recorded; MySQL reachable; sample corpus exists.
 
-**Phase 0 status:** Complete on 2026-07-01. PostgreSQL/pgvector was verified in
-CI; developers need Docker or an existing PostgreSQL server to run it locally.
+**Phase 0 status:** Complete on 2026-07-01. Revised the same day from
+PostgreSQL/pgvector + Docker to **MySQL + basic setup (no Docker)**, and the code
+reverts above were applied and verified.
 
 ---
 
@@ -51,10 +70,10 @@ CI; developers need Docker or an existing PostgreSQL server to run it locally.
 - [x] Run `php artisan install:api` (installs Sanctum + `routes/api.php`).
 - [x] Publish/verify the `personal_access_tokens` migration.
 - [x] Create `routes/api.php` with a `/api/v1` route group and register it in `bootstrap/app.php`.
-- [x] Configure the `pgsql` connection; add a migration that runs `CREATE EXTENSION IF NOT EXISTS vector;`.
+- [x] Configure the database connection (`mysql`); no vector extension migration needed.
 - [x] Add `config/smartbackup.php` (or `config/ai.php`) for all AI/search knobs
       (`AI_ENABLED`, provider, models, dimensions, limits, weights, thresholds, timeouts, attempts).
-- [x] Boot-time guard: assert configured embedding dimension matches the DB vector column.
+- [x] Boot-time guard: assert the configured embedding dimension is consistent (and equals `AI_DATABASE_VECTOR_DIMENSIONS`) and search weights total 1.0.
 - [x] Shared response layer:
   - [x] Success envelope `{ data, meta: { request_id } }`.
   - [x] Error envelope `{ message, code, errors, request_id }` with the roadmap's error codes.
@@ -65,128 +84,140 @@ CI; developers need Docker or an existing PostgreSQL server to run it locally.
       `Jobs/`, `Policies/`, `Services/{Ai,Backup,Files,Search}`.
 - [x] `GET /api/v1/health` (**public**) — liveness + version, no secrets.
 - [x] `GET /api/v1/capabilities` — supported MIME types, upload limits, AI limit, feature flags.
-- [x] Add Pint config + a CI workflow running Pint and PHPUnit.
-- [x] Optional: Docker Compose (app + Postgres/pgvector + Mailpit).
+- [x] Add Pint config + a CI workflow running Pint and PHPUnit. CI DB service is `mysql:8`.
+- [x] ~~Docker Compose~~ Removed by decision — basic setup, no Docker.
 
 **Exit:** health/capabilities tested; migrations run from empty DB; `auth:sanctum` protects a sample route.
 
-**Phase 1 status:** Complete on 2026-07-01. Local result: 13 passed tests,
-1 PostgreSQL-only test skipped, 85 assertions. CI result: Pint and the full
-PostgreSQL/pgvector migration/test jobs passed in run `28495640326`.
+**Phase 1 status:** Complete on 2026-07-01 (health/capabilities, response
+envelopes, request IDs, config, module dirs). Now on **MySQL, no Docker**:
+13 tests pass locally (SQLite in-memory), Pint passes, and `php artisan migrate`
+runs cleanly against local MySQL 8. CI verifies fresh migrations against `mysql:8`.
 
 ---
 
 ## Phase 2 — Authentication & account (1–2 days)
 
 ### Migrations / models
-- [ ] Extend `users`: `public_id` (UUID, unique), `ai_indexing_consent` (bool, default false),
-      `ai_consent_at` (nullable). Add `UNIQUE lower(email)`.
-- [ ] `User` model: `getRouteKeyName()=public_id`, consent helpers
-      (`grantAiConsent`, `revokeAiConsent`, `hasAiConsent`), `revokeAllTokens()`, relations.
+- [x] Extend `users`: `public_id` (UUID, unique), `ai_indexing_consent` (bool, default false),
+      `ai_consent_at` (nullable). Case-insensitive `email` unique via `utf8mb4_unicode_ci`
+      (no functional `lower(email)` index needed on MySQL).
+- [x] `User` model: `getRouteKeyName()=public_id`, `public_id` auto-generated on create,
+      consent helpers (`grantAiConsent`, `revokeAiConsent`, `hasAiConsent`), `revokeAllTokens()`,
+      `MustVerifyEmail`. _Relations to backup models deferred to Phase 3+ (models don't exist yet)._
 
 ### Endpoints (§11.2) — all public ones rate-limited separately
-- [ ] `POST /auth/register` (public, `201`) — creates account, issues device token, records consent.
-- [ ] `POST /auth/login` (public, `200`) — validates credentials, issues device token.
-- [ ] `POST /auth/forgot-password` (public, `202`) — no account-existence disclosure.
-- [ ] `POST /auth/reset-password` (public, `200`).
-- [ ] `POST /auth/email/verification-notification` (`202`).
-- [ ] `POST /auth/logout` (`204`) — revoke current token.
-- [ ] `POST /auth/logout-all` (`204`) — revoke all tokens.
-- [ ] `GET /me` (`200`) / `PATCH /me` (`200`) — profile + allowed preferences.
-- [ ] `PATCH /me/password` (`204`) — requires current password.
-- [ ] `DELETE /me` (`202`) — queue account + file deletion.
-- [ ] `GET /me/devices` (`200`) — list tokens, never token values.
-- [ ] `DELETE /me/devices/{tokenId}` (`204`) — revoke one device token.
-- [ ] Form requests + API resources for all of the above.
-- [ ] Rate limiters for register / login / forgot-password / reset-password.
+- [x] `POST /auth/register` (public, `201`) — creates account, issues device token, records consent.
+- [x] `POST /auth/login` (public, `200`) — validates credentials, issues device token.
+- [x] `POST /auth/forgot-password` (public, `202`) — no account-existence disclosure.
+- [x] `POST /auth/reset-password` (public, `200`) — revokes existing tokens on reset.
+- [x] `POST /auth/email/verification-notification` (`202`).
+- [x] `POST /auth/logout` (`204`) — revoke current token.
+- [x] `POST /auth/logout-all` (`204`) — revoke all tokens.
+- [x] `GET /me` (`200`) / `PATCH /me` (`200`) — profile + allowed preferences (name, consent).
+- [x] `PATCH /me/password` (`204`) — requires current password; revokes other tokens.
+- [x] `DELETE /me` (`202`) — revokes tokens + dispatches `DeleteAccount` job (extends in Phase 8).
+- [x] `GET /me/devices` (`200`) — list tokens, never token values; flags the current device.
+- [x] `DELETE /me/devices/{tokenId}` (`204`) — revoke one device token (owner-scoped → 404 otherwise).
+- [x] Form requests + `UserResource`/`DeviceTokenResource` for all of the above.
+- [x] Rate limiters for register / login / forgot-password / reset-password.
 
-**Exit:** every §11.2 endpoint tested; a token cannot read another user's account or devices.
+**Exit:** ✅ every §11.2 endpoint tested; a token cannot read/revoke another user's account or devices.
+
+**Phase 2 status:** Complete on 2026-07-01. Added `INVALID_CREDENTIALS` error code and
+central `ModelNotFoundException` → 404 mapping. 44 tests pass (31 new), Pint clean,
+migration applies on MySQL. _Deferred: `User` relations land with their models (Phase 3+);
+the `DeleteAccount` job gains file/vector cleanup in Phase 8._
 
 ---
 
 ## Phase 3 — Backup domain: policy & sessions (1–2 days)
 
 ### Enums
-- [ ] `BackupFrequency`, `BackupNetwork`, `StorageDestination`, `BackupSessionStatus`,
-      `FileCategory`, `AiIndexingStatus` (backed enums matching the spec).
+- [x] `BackupFrequency`, `BackupNetwork`, `StorageDestination`, `BackupSessionStatus`,
+      `FileCategory`, `AiIndexingStatus` (backed enums; `BackupSessionStatus` carries the transition map).
 
 ### `backup_policies` (one per user)
-- [ ] Migration with all columns + checks (`battery 0–100`, `maximum_file_bytes > 0`,
-      JSON array defaults, `UNIQUE(user_id)`).
-- [ ] Model methods: `replaceSettings`, `includesCategory`, `excludesPath`,
-      `permitsFile`, `shouldRequestAiIndexing`.
-- [ ] `GET /backup-policy` (`200`) / `PUT /backup-policy` (`200`, create-or-replace).
+- [x] Migration with all columns + checks (`battery 0–100`, `maximum_file_bytes > 0`,
+      JSON columns, `UNIQUE(user_id)`). CHECK constraints are MySQL-only; SQLite tests rely on request validation.
+- [x] Model methods: `replaceSettings`, `includesCategory`, `excludesPath`,
+      `permitsFile`, `shouldRequestAiIndexing`. Full in-memory defaults so fresh policies serialize correctly.
+- [x] `GET /backup-policy` (`200`, effective policy — created on first read) / `PUT /backup-policy` (`200`).
 
 ### `backup_sessions`
-- [ ] Migration: counters, status, timestamps, `UNIQUE(user_id, client_session_id)`, `CHECK counters >= 0`.
-- [ ] Model state machine: `canTransitionTo`/`transitionTo`, `startProcessing`,
+- [x] Migration: unsigned counters (enforce `>= 0`), status, timestamps, `UNIQUE(user_id, client_session_id)`.
+- [x] Model state machine: `canTransitionTo`/`transitionTo`, `startProcessing`,
       `recordSuccessfulUpload`, `recordFailedUpload`, `complete`, `markPartial`,
-      `fail`, `cancel`, `reopenForRetry`, `completionPercentage`, `scopeForUser`.
-- [ ] `POST /backup-sessions` (`201`, idempotent via `client_session_id`).
-- [ ] `GET /backup-sessions` (`200`, paginated + status filter).
-- [ ] `GET /backup-sessions/{session}` (`200`).
-- [ ] `POST /backup-sessions/{session}/complete` (`202`).
-- [ ] `POST /backup-sessions/{session}/cancel` (`200`).
-- [ ] `POST /backup-sessions/{session}/retry` (`202`).
-- [ ] UUID/ULID route-model binding on `public_id`.
-- [ ] Policies for backup policy + sessions.
+      `fail`, `cancel`, `reopenForRetry` (failed/partial only), `completionPercentage`, `scopeForUser`.
+- [x] `POST /backup-sessions` (`201`; `200` replay, idempotent via `client_session_id`).
+- [x] `GET /backup-sessions` (`200`, paginated `page[number]`/`page[size]` + `filter[status]`).
+- [x] `GET /backup-sessions/{session}` (`200`).
+- [x] `POST /backup-sessions/{session}/complete` (`202`).
+- [x] `POST /backup-sessions/{session}/cancel` (`200`).
+- [x] `POST /backup-sessions/{session}/retry` (`202`).
+- [x] `public_id` route keys; sessions resolved **owner-scoped in-query** (roadmap §14) → 404 for others,
+      which enforces ownership without a separate Gate policy (no existence leak).
 
-**Exit:** sessions open/complete/cancel/list/retry; invalid transitions return `409`; idempotent create tested.
+**Exit:** ✅ sessions open/complete/cancel/list/retry; invalid transitions return `409` (`CONFLICT`);
+idempotent create tested; cross-user access returns 404.
+
+**Phase 3 status:** Complete on 2026-07-01. Added `InvalidStateTransitionException` → 409 `CONFLICT`
+mapping and `User` `backupPolicy`/`backupSessions` relations. 67 tests pass (23 new, incl. unit tests
+for the state machine + policy logic), Pint clean, `migrate:fresh` verified on MySQL.
+_Note: `BackupSession::versions()` + upload counters wire up in Phase 4._
 
 ---
 
 ## Phase 4 — Private file CRUD & versioning (2–3 days)
 
 ### Migrations / models
-- [ ] `files` — spec §8.5: `public_id`, `client_file_id`, `name`, `relative_path`,
-      `extension`, `mime_type`, `category`, `latest_version_id`, `version_count`,
-      `deleted_at`; `UNIQUE(user_id, client_file_id)`. Scopes/mutators per class diagram.
-- [ ] `file_versions` — spec §8.6: immutable copies; `client_upload_id`, `disk`,
-      `storage_key`, `sha256`, `ai_status`, failure fields, `indexed_at`;
-      `UNIQUE(file_id, version_number)`, `UNIQUE(file_id, client_upload_id)`, `UNIQUE(storage_key)`.
-- [ ] Separate migration for the **circular** `files.latest_version_id` FK (after both tables exist).
-- [ ] Model AI-status helpers on `FileVersion` (`queueForIndexing`, `markAiSkipped`,
-      `markAiFailed`, `markIndexed`, `transitionAiTo`, `hasSameContentAs`, scopes).
-- [ ] `idempotency_keys` table + model (§ notifications/idempotency) for uploads/restore/register/session.
-- [ ] Factories for `files` and `file_versions`.
+- [x] `files` — spec §8.5: all columns, SoftDeletes, `UNIQUE(user_id, client_file_id)`,
+      scopes (`forUser`, `inCategory`) + mutators (`rename`, `moveTo`, trash, version stats).
+- [x] `file_versions` — spec §8.6: immutable copies, all uniques (`version_number`,
+      `client_upload_id`, `storage_key`), `ai_status` cast.
+- [x] Separate migration for the **circular** `files.latest_version_id` FK (MySQL only; SQLite skips).
+- [x] `FileVersion` AI-status helpers (`queueForIndexing`, `markAiSkipped`, `markAiFailed`,
+      `markIndexed`, `hasSameContentAs`, `scopeWithAiStatus`, `isCurrent`).
+- [x] `idempotency_keys` table + model (schema ready; generic replay middleware deferred to Phase 8).
+- [x] Factories for `files` and `file_versions`.
 
 ### Services
-- [ ] `FileStorageService` — validate generated keys, store/stream private files.
-- [ ] `FileVersionService` — create logical files + immutable versions.
-- [ ] Path normalization util — reject `../` traversal; `relative_path` is display-only.
-- [ ] Server-side storage key: `backups/{user_public_id}/{file_public_id}/v{n}/{random}`.
+- [x] `FileStorageService` — server-generated keys, store/copy/stream/delete, refuses unmanaged keys.
+- [x] `FileVersionService` — create logical file + immutable version; store-then-DB with orphan cleanup on failure.
+- [x] `RelativePath` normalization util — rejects `../`/`.`/null-byte traversal; display-only.
+- [x] Server-side storage key: `backups/{user_public_id}/{file_public_id}/v{n}/{random}`.
 
 ### Upload (§11.5, §12.1)
-- [ ] `POST /backup-sessions/{session}/files` (multipart, `202`).
-  - [ ] Validate metadata + **server-detected** MIME (never trust client MIME/extension).
-  - [ ] Stream to temp private path while computing SHA-256 + size; reject checksum mismatch.
-  - [ ] DB transaction: upsert logical file, create immutable version, bump session counters.
-  - [ ] Move temp object to final key; on DB failure delete orphan; on move failure roll back.
-  - [ ] Determine AI eligibility; dispatch `IndexFileVersion` **after commit** when eligible.
-  - [ ] Idempotency by `client_upload_id` / `Idempotency-Key` returns original result.
+- [x] `POST /backup-sessions/{session}/files` (multipart, `202`).
+  - [x] Validate metadata + **server-detected** MIME (`getMimeType`); category via `FileCategory::fromMimeType`.
+  - [x] Recompute SHA-256 + size server-side; reject checksum mismatch (`CHECKSUM_MISMATCH`).
+  - [x] DB transaction: upsert logical file, create immutable version, bump session counters.
+  - [x] Store object first; delete the orphan if the DB transaction fails.
+  - [x] Determine AI eligibility → initial `ai_status`. _`IndexFileVersion` dispatch wired in Phase 5._
+  - [x] Idempotency by `client_upload_id` returns the original result (`200`).
 
 ### File metadata & trash (§11.6)
-- [ ] `GET /files` (`200`) — pagination + filters (`status`, `category`, `trash`,
-      `ai_status`, `modified_after`, `path_prefix`, lexical `query`) + sort.
-- [ ] `GET /files/{file}` (`200`).
-- [ ] `PATCH /files/{file}` (`200`) — rename / normalize path.
-- [ ] `DELETE /files/{file}` (`204`) — soft delete to trash.
-- [ ] `POST /files/{file}/restore` (`200`).
-- [ ] `DELETE /files/{file}/purge` (`202`) — async remove metadata, indexes, stored versions.
-- [ ] `GET /files/{file}/download` (`200`/`302`) — authorized stream / temp URL; never expose `storage_key`.
+- [x] `GET /files` (`200`) — pagination + filters (`status`, `category`, `trash`,
+      `ai_status`, `modified_after`, `path_prefix`, lexical `query`) + `-created_at` sort.
+- [x] `GET /files/{file}` (`200`) · `PATCH /files/{file}` (`200`, rename/normalize path).
+- [x] `DELETE /files/{file}` (`204`, trash) · `POST /files/{file}/restore` (`200`).
+- [x] `DELETE /files/{file}/purge` (`202`) — async `PurgeFile` job (objects + metadata + versions).
+- [x] `GET /files/{file}/download` (`200`) — authorized stream; `storage_key`/`disk` never serialized.
 
 ### File versions (§11.7)
-- [ ] `GET /files/{file}/versions` (`200`).
-- [ ] `GET /files/{file}/versions/{version}` (`200`).
-- [ ] `GET /files/{file}/versions/{version}/download` (`200`/`302`).
-- [ ] `POST /files/{file}/versions/{version}/restore` (`201`) — **copy old → new latest version** (audit trail preserved).
-- [ ] `DELETE /files/{file}/versions/{version}` (`202`) — cannot delete the current version.
-- [ ] `DeleteStoredFile` job for retryable physical deletion.
-- [ ] `File`/`FileVersion` policies; ownership enforced **in queries**, not post-load.
-- [ ] Storage fakes + end-to-end feature tests.
+- [x] `GET /files/{file}/versions` (`200`) · `GET .../versions/{version}` (`200`) · `.../download` (`200`).
+- [x] `POST .../versions/{version}/restore` (`201`) — **copies old → new latest version** (audit trail preserved).
+- [x] `DELETE .../versions/{version}` (`202`) — current version cannot be deleted (`409`); async `DeleteStoredFile`.
+- [x] Ownership enforced **in queries** (owner-scoped resolve → 404), not post-load.
+- [x] Storage fakes + end-to-end feature tests.
 
-**Exit:** ownership isolation proven; duplicate idempotent uploads don't duplicate versions;
-version restore creates a new latest version; no response leaks physical paths.
+**Exit:** ✅ ownership isolation proven; duplicate `client_upload_id` doesn't duplicate versions;
+version restore creates a new latest version; `storage_key`/paths never leak.
+
+**Phase 4 status:** Complete on 2026-07-01. Added error codes `CHECKSUM_MISMATCH`,
+`UNSUPPORTED_FILE_TYPE`, `UPLOAD_TOO_LARGE` (+ `PostTooLargeException` → 413) and the
+`NewVersionData` DTO. 95 tests pass (28 new), Pint clean, `migrate:fresh` verified on MySQL
+(circular FK). _Note: `IndexFileVersion` dispatch + `idempotency_keys` middleware come in Phase 5/8._
 
 ---
 
@@ -203,11 +234,13 @@ version restore creates a new latest version; no response leaks physical paths.
       not archive/exe + non-empty text + checksum not already indexed for user/model.
 - [ ] Content normalization: encoding, strip control chars, enforce `AI_MAX_EXTRACTED_CHARACTERS`.
 
-### Vector storage
-- [ ] `file_content_indexes` migration (§8.7) — `VECTOR(D)`, `UNIQUE(file_version_id)`, `content_hash` idx.
-- [ ] `file_content_chunks` migration (§8.8) — `VECTOR(D)`, `UNIQUE(index_id, sequence)`.
-- [ ] Add HNSW `vector_cosine_ops` indexes once dimension/dataset size are fixed.
-- [ ] Models + `scopeNearestTo`, `cosineSimilarityTo`, `replaceMetadata`, `replaceChunks`.
+### Vector storage (MySQL — JSON embeddings, app-side similarity)
+- [ ] `file_content_indexes` migration (§8.7) — embedding as `JSON`/`LONGTEXT`,
+      `UNIQUE(file_version_id)`, `content_hash` idx.
+- [ ] `file_content_chunks` migration (§8.8) — embedding as `JSON`, `UNIQUE(index_id, sequence)`.
+- [ ] No native vector index (MySQL has no pgvector). Rank via application-side cosine similarity.
+- [ ] Models + `cosineSimilarityTo`, `replaceMetadata`, `replaceChunks`, and an
+      owner-scoped candidate scope (replaces `scopeNearestTo`).
 
 ### Providers
 - [ ] HTTP-client-backed provider implementations behind the interfaces (no vendor SDK in controllers/models).
@@ -239,7 +272,8 @@ non-consented get correct skip status; retries don't duplicate chunks/indexes.
 ## Phase 6 — Semantic / hybrid search (2–3 days)
 
 - [ ] `FileSearchService`: normalize/validate query + filters.
-- [ ] Embed one query; **owner-scoped** pgvector retrieval (`user_id` inside the query).
+- [ ] Embed one query; **owner-scoped** candidate retrieval (`user_id` in the query),
+      then compute cosine similarity in the application layer.
 - [ ] Lexical scoring over filename / description / keywords, normalized to [0,1].
 - [ ] Score blend (config weights): `semantic*0.85 + lexical*0.15`; `match_percentage = round(score*100,1)`.
 - [ ] Merge chunk hits → one result per logical file; search **latest version only**; exclude trash.
@@ -315,8 +349,8 @@ results include percentage, description, safe snippet, download endpoint.
 - [ ] Feature: every endpoint's success/validation/auth/authorization; A-cannot-touch-B;
       upload limits/MIME/checksum/idempotency; trash exclusion+restore; version restore;
       consent disabled/revoked; search filters/thresholds; rate limits.
-- [ ] Integration: pgvector similarity vs fixtures; storage adapter; queued job chain with
-      fake providers; password-reset mail via fakes.
+- [ ] Integration: application-side cosine similarity vs fixtures; storage adapter;
+      queued job chain with fake providers; password-reset mail via fakes.
 - [ ] AI evaluation set: fixed fake vectors; test ordering + threshold, not live float scores.
 
 ### API conventions (roadmap §10)

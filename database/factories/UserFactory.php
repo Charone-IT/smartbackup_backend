@@ -25,10 +25,13 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
+            'public_id' => (string) Str::uuid(),
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
+            'ai_indexing_consent' => false,
+            'ai_consent_at' => null,
             'remember_token' => Str::random(10),
         ];
     }
@@ -40,6 +43,17 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'email_verified_at' => null,
+        ]);
+    }
+
+    /**
+     * Indicate that the user has granted AI indexing consent.
+     */
+    public function withAiConsent(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'ai_indexing_consent' => true,
+            'ai_consent_at' => now(),
         ]);
     }
 }

@@ -2,6 +2,7 @@
 
 **Status:** Proposed implementation plan  
 **Prepared:** 2026-06-30  
+**Updated:** 2026-07-01 — Database is MySQL 8 (not PostgreSQL/pgvector). Embeddings are stored as JSON and compared in the application layer. Local setup is basic (PHP, Composer, MySQL); no Docker.  
 **Backend repository:** `smartbackup_backend`  
 **Mobile integration branch:** `feature/functional-smart-backup` in `Charone-IT/smartbackup`
 
@@ -87,7 +88,7 @@ Target prototype performance:
 |---|---|---|
 | Framework | Laravel 12 on PHP 8.2+ | Already installed in the repository |
 | API auth | Laravel Sanctum bearer tokens | Official Laravel approach for first-party mobile clients |
-| Database | PostgreSQL with `pgvector` | Relational data and vector similarity in one database |
+| Database | MySQL 8 | Already available locally; simplest setup. Embeddings are stored as JSON and cosine similarity is computed in the application layer for the prototype |
 | File storage | Laravel private local disk in development; S3/MinIO-compatible disk in deployment | Keeps storage behind authorization and allows a later driver change |
 | Async processing | Laravel database queue initially | Already configured and sufficient for the prototype |
 | AI design | Provider interfaces for description generation and embeddings | Avoids coupling domain logic to one vendor |
@@ -105,7 +106,9 @@ expensive. Instead:
 2. Generate and store an embedding vector for the description and any useful
    content chunks.
 3. Generate one embedding for each search query.
-4. Use PostgreSQL/pgvector cosine similarity to retrieve the closest records.
+4. Retrieve the user's candidate embeddings (owner-scoped, latest-version,
+   non-trashed) and compute cosine similarity in the application layer to rank
+   the closest records.
 5. Blend semantic similarity with a small lexical score from filename,
    description, and keywords.
 
@@ -162,7 +165,7 @@ embedding generation must move onto the trusted client before encryption.
 flowchart LR
     M[Flutter mobile app] -->|Bearer token + HTTPS| API[Laravel /api/v1]
     API --> AUTH[Sanctum authentication]
-    API --> DB[(PostgreSQL + pgvector)]
+    API --> DB[(MySQL)]
     API --> STORE[(Private file storage)]
     API --> Q[(Laravel queue)]
     Q --> EXTRACT[Text extraction]
@@ -211,8 +214,9 @@ Recommended service boundaries:
 - `FileTextExtractionService`: routes supported MIME types to extractors.
 - `FileIndexingService`: description, keywords, chunking, embeddings, state
   transitions, and retries.
-- `FileSearchService`: query embedding, pgvector retrieval, lexical scoring,
-  thresholding, and response explanation.
+- `FileSearchService`: query embedding, owner-scoped candidate retrieval,
+  application-side cosine ranking, lexical scoring, thresholding, and response
+  explanation.
 - `BackupSessionService`: session totals, completion, failure, and retry rules.
 
 ## 7. Supported files and AI eligibility
@@ -353,7 +357,8 @@ One summary index per indexed version:
 - `description` text
 - `keywords` JSONB
 - `language`
-- `embedding` vector with a configured dimension
+- `embedding` JSON-encoded float array of a configured dimension (stored in a
+  `JSON`/`LONGTEXT` column; MySQL has no native vector type in the prototype)
 - `description_model`
 - `embedding_model`
 - `content_hash`
@@ -369,12 +374,13 @@ Optional but recommended for better matching inside longer documents:
 - `id`, `file_content_index_id`
 - `sequence`
 - `snippet` text containing a compact safe excerpt
-- `embedding` vector
+- `embedding` JSON-encoded float array
 - `embedding_model`
 - timestamps
 
-Use an HNSW cosine index after the vector dimension and expected dataset size
-are established.
+Rank chunks by application-side cosine similarity for the prototype. Revisit a
+native vector index (for example MySQL vector features on a newer server, or a
+dedicated vector store) only if the dataset outgrows in-memory ranking.
 
 ### 8.9 `search_queries`
 
@@ -864,9 +870,10 @@ AI_PROVIDER_TIMEOUT_SECONDS=30
 AI_PROVIDER_MAX_ATTEMPTS=3
 ```
 
-Validate on application boot that the configured vector dimension matches the
-database column/index. Changing embedding models requires a controlled
-reindexing migration, not a silent environment change.
+Validate on application boot that the configured embedding dimension is
+consistent across configuration and matches the stored vectors. Changing
+embedding models or dimensions requires a controlled reindex, not a silent
+environment change.
 
 Use Laravel's HTTP client behind the provider interface unless a maintained SDK
 provides a clear benefit. Tests should use a fake provider so CI never calls or
@@ -909,8 +916,7 @@ not deadlines.
 
 Tasks:
 
-- Confirm PostgreSQL/pgvector availability in local and deployment
-  environments.
+- Confirm MySQL availability in local and deployment environments.
 - Select the AI provider and models through configuration.
 - Confirm the 10 MB AI indexing limit and normal backup upload limit.
 - Confirm supported file formats.
@@ -929,10 +935,11 @@ Tasks:
 
 - Run `php artisan install:api` to install Sanctum and API routing.
 - Add `/api/v1` route grouping.
-- Configure PostgreSQL and enable the vector extension.
+- Configure the MySQL connection.
 - Add shared JSON success/error handling and request IDs.
 - Add API resources, form requests, enums, and service directories.
-- Add Docker Compose services for PostgreSQL/pgvector and the app as needed.
+- Document a basic local setup (PHP, Composer, MySQL, `php artisan serve`); no
+  Docker.
 - Add CI for Pint and PHPUnit.
 
 Exit criteria:
@@ -996,7 +1003,7 @@ Tasks:
 
 - Add extractors for plain text, PDF, DOCX, CSV, and JSON.
 - Add eligibility and content-normalization services.
-- Create pgvector columns and indexes.
+- Create embedding storage columns (JSON) for content indexes and chunks.
 - Implement description and embedding provider interfaces.
 - Implement queued indexing job, retries, failure codes, and notifications.
 - Implement index status, reindex, and index deletion endpoints.
@@ -1014,7 +1021,8 @@ Exit criteria:
 Tasks:
 
 - Implement normalized query validation and filters.
-- Embed one search query, then perform owner-scoped pgvector retrieval.
+- Embed one search query, then perform owner-scoped candidate retrieval and
+  application-side cosine ranking.
 - Add filename/description/keyword lexical scoring.
 - Merge chunk hits into one result per logical file.
 - Calculate, document, and test match percentage.
@@ -1092,7 +1100,7 @@ evaluation.
 
 ### 16.3 Integration tests
 
-- PostgreSQL vector similarity query against known fixtures.
+- Application-side cosine similarity ranking against known fixtures.
 - Private local/object storage adapter.
 - Queue job chain with fake description/embedding providers.
 - Password reset mail/notification using Laravel fakes.
@@ -1118,7 +1126,7 @@ Minimum prototype services:
 
 - PHP/Laravel API.
 - Nginx or equivalent reverse proxy.
-- PostgreSQL with pgvector.
+- MySQL 8.
 - One queue worker.
 - Scheduler process for cleanup/retries.
 - Private persistent storage or an S3-compatible bucket.
@@ -1141,9 +1149,9 @@ Operational checks:
 - Storage bytes and orphaned object count.
 - Search latency, result count, and no-result rate.
 
-Backups of the SmartBackup service itself must include both PostgreSQL and the
-private object store; backing up only one makes file metadata or binary content
-unrecoverable.
+Backups of the SmartBackup service itself must include both the MySQL database
+and the private object store; backing up only one makes file metadata or binary
+content unrecoverable.
 
 ## 18. End-to-end acceptance scenario
 
@@ -1174,7 +1182,7 @@ scenario proves all of the following:
   of the prototype before implementation begins.
 - API requests use form-request validation and API resources.
 - Policies protect every user-owned model.
-- Migrations work on a fresh PostgreSQL database.
+- Migrations work on a fresh MySQL database.
 - Queue processing is idempotent and retryable.
 - AI provider calls are abstracted and faked in tests.
 - The search score is documented as relevance, not probability.
@@ -1213,7 +1221,7 @@ All future Flutter work should be committed to the already-pushed branch:
 | Long extraction blocks uploads | Always process asynchronously |
 | Duplicate mobile retries create duplicate versions | Idempotency key, client upload ID, checksum rules |
 | Server paths leak | Generated storage keys and authorized download endpoints only |
-| Cross-user vector results leak data | Apply `user_id` and deletion filters inside the similarity query |
+| Cross-user vector results leak data | Apply `user_id` and deletion filters when selecting candidates, before computing similarity |
 | Embedding model changes invalidate vectors | Store model/dimensions and run controlled reindexing |
 | Unsupported/scanned documents produce weak results | Explicit skip/failure states; add OCR only after core prototype |
 | “End-to-end encryption” conflicts with server AI | Use honest prototype encryption language or move AI on-device later |
@@ -1228,5 +1236,5 @@ All future Flutter work should be committed to the already-pushed branch:
 - [Laravel 12 rate limiting](https://laravel.com/docs/12.x/rate-limiting)
 - [Laravel 12 API resources](https://laravel.com/docs/12.x/eloquent-resources)
 - [Laravel 12 testing](https://laravel.com/docs/12.x/testing)
-- [pgvector cosine search and HNSW indexes](https://github.com/pgvector/pgvector)
+- [Laravel 12 database (MySQL)](https://laravel.com/docs/12.x/database)
 - [OpenAI embeddings API reference](https://platform.openai.com/docs/api-reference/embeddings)

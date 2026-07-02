@@ -3,8 +3,11 @@
 namespace App\Support;
 
 use App\Enums\ApiErrorCode;
+use App\Exceptions\InvalidStateTransitionException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -36,6 +39,21 @@ final class ApiExceptionRenderer
                 'You are not allowed to perform this action.',
                 ApiErrorCode::Forbidden,
                 Response::HTTP_FORBIDDEN,
+            ),
+            $exception instanceof ModelNotFoundException => ApiResponse::error(
+                'The requested resource was not found.',
+                ApiErrorCode::ResourceNotFound,
+                Response::HTTP_NOT_FOUND,
+            ),
+            $exception instanceof InvalidStateTransitionException => ApiResponse::error(
+                $exception->getMessage(),
+                ApiErrorCode::Conflict,
+                Response::HTTP_CONFLICT,
+            ),
+            $exception instanceof PostTooLargeException => ApiResponse::error(
+                'The upload exceeds the maximum allowed size.',
+                ApiErrorCode::UploadTooLarge,
+                Response::HTTP_REQUEST_ENTITY_TOO_LARGE,
             ),
             $exception instanceof HttpExceptionInterface => self::renderHttpException($exception),
             default => ApiResponse::error(

@@ -13,10 +13,11 @@ The implementation follows:
 
 - PHP 8.2 or newer
 - Composer 2
-- PostgreSQL with pgvector
+- MySQL 8
 - A queue worker for later indexing phases
 
-Docker Compose can provide the API, PostgreSQL/pgvector, and Mailpit.
+No Docker is required. Embeddings are stored as JSON and cosine similarity is
+computed in the application layer, so no database vector extension is needed.
 
 ## Local setup
 
@@ -24,32 +25,22 @@ Docker Compose can provide the API, PostgreSQL/pgvector, and Mailpit.
 cp .env.example .env
 composer install
 php artisan key:generate
+```
+
+Create the database and set the `DB_*` values in `.env`, for example:
+
+```sql
+CREATE DATABASE smartbackup CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Then run:
+
+```text
 php artisan migrate
 php artisan serve
 ```
 
-When using a local PostgreSQL installation, update the `DB_*` values in `.env`.
-The configured database user needs permission to run:
-
-```sql
-CREATE EXTENSION IF NOT EXISTS vector;
-```
-
-## Docker setup
-
-```text
-cp .env.example .env
-php artisan key:generate
-docker compose up -d postgres mailpit
-docker compose run --rm api php artisan migrate
-docker compose up -d api
-```
-
-Services:
-
-- API: `http://localhost:8000`
-- Mailpit UI: `http://localhost:8025`
-- PostgreSQL: `localhost:5432`
+The API is served at `http://localhost:8000`.
 
 ## API foundation
 
@@ -87,7 +78,7 @@ Every HTTP response includes the same request identifier in the
 ## Testing and formatting
 
 The default local test suite uses in-memory SQLite for fast HTTP and unit
-checks. PostgreSQL/pgvector migrations are verified by CI.
+checks. MySQL migrations are verified by CI.
 
 ```text
 php artisan migrate:fresh --env=testing
@@ -95,8 +86,7 @@ php artisan test
 vendor/bin/pint --test
 ```
 
-The GitHub Actions workflow runs the complete suite against
-`pgvector/pgvector:pg17`.
+The GitHub Actions workflow runs the complete suite against a `mysql:8` service.
 
 ## AI configuration
 

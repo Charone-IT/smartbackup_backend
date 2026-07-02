@@ -31,19 +31,18 @@ jobs:
         run: vendor/bin/pint --test
 
   tests:
-    name: PHPUnit with PostgreSQL and pgvector
+    name: PHPUnit with MySQL
     runs-on: ubuntu-latest
     services:
-      postgres:
-        image: pgvector/pgvector:pg17
+      mysql:
+        image: mysql:8
         env:
-          POSTGRES_DB: smartbackup_test
-          POSTGRES_USER: smartbackup
-          POSTGRES_PASSWORD: smartbackup
+          MYSQL_DATABASE: smartbackup_test
+          MYSQL_ROOT_PASSWORD: smartbackup
         ports:
-          - 5432:5432
+          - 3306:3306
         options: >-
-          --health-cmd "pg_isready -U smartbackup -d smartbackup_test"
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -psmartbackup"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
@@ -52,11 +51,11 @@ jobs:
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       APP_DEBUG: "false"
       CACHE_STORE: array
-      DB_CONNECTION: pgsql
+      DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
-      DB_PORT: 5432
+      DB_PORT: 3306
       DB_DATABASE: smartbackup_test
-      DB_USERNAME: smartbackup
+      DB_USERNAME: root
       DB_PASSWORD: smartbackup
       MAIL_MAILER: array
       QUEUE_CONNECTION: sync
@@ -69,13 +68,13 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.4"
-          extensions: pdo_pgsql
+          extensions: pdo_mysql
           coverage: none
 
       - name: Install Composer dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
-      - name: Verify fresh PostgreSQL migration
+      - name: Verify fresh MySQL migration
         run: php artisan migrate:fresh --force
 
       - name: Run tests

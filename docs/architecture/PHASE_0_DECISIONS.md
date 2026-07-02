@@ -6,22 +6,25 @@
 
 ## Database and vector search
 
-- Primary database: PostgreSQL 17.
-- Vector extension: pgvector.
-- Local/development image: `pgvector/pgvector:pg17`.
-- Vector distance: cosine distance.
-- Vector index: HNSW with `vector_cosine_ops` when the Phase 5 content tables
-  are created.
-- SQLite remains available only for fast framework-level local tests. PostgreSQL
+- Primary database: MySQL 8.
+- Local setup is basic (PHP, Composer, MySQL, `php artisan serve`); **no Docker**.
+- Vector storage: embeddings are stored as JSON (MySQL has no native vector
+  type in this prototype).
+- Vector distance: cosine similarity, computed in the application layer over an
+  owner-scoped candidate set (latest-version, non-trashed).
+- No database vector extension or vector index is required for the prototype. A
+  native vector store is a documented later option if the dataset outgrows
+  in-memory ranking.
+- SQLite in-memory remains available for fast framework-level local tests. MySQL
   is the authoritative migration and integration-test database.
 
-The repository provides both `compose.yaml` and a PostgreSQL/pgvector GitHub
-Actions service. GitHub Actions run
-[`28495640326`](https://github.com/Charone-IT/smartbackup_backend/actions/runs/28495640326)
-successfully ran fresh migrations and the full test suite against
-`pgvector/pgvector:pg17`. This workstation does not currently have Docker or a
-native PostgreSQL service, so local PostgreSQL execution requires installing a
-Docker-compatible runtime or pointing `.env` to an existing PostgreSQL server.
+CI runs fresh migrations and the full test suite against a `mysql:8` service in
+GitHub Actions (`.github/workflows/backend.yml`).
+
+**History:** The initial foundation targeted PostgreSQL 17 + pgvector with a
+Docker Compose stack. On 2026-07-01 the project was switched to MySQL with a
+basic, Docker-free setup; the Postgres/pgvector and Docker artifacts were
+removed accordingly.
 
 ## AI provider and models
 
