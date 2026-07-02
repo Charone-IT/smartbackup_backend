@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Backup\BackupPolicyController;
 use App\Http\Controllers\Api\V1\Backup\BackupSessionController;
 use App\Http\Controllers\Api\V1\Files\FileController;
+use App\Http\Controllers\Api\V1\Files\FileIndexController;
 use App\Http\Controllers\Api\V1\Files\FileUploadController;
 use App\Http\Controllers\Api\V1\Files\FileVersionController;
 use App\Http\Controllers\Api\V1\SystemController;
@@ -81,6 +82,11 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/{file}/restore', [FileController::class, 'restore'])->name('restore');
             Route::delete('/{file}/purge', [FileController::class, 'purge'])->name('purge');
             Route::get('/{file}/download', [FileController::class, 'download'])->name('download');
+
+            // AI indexing.
+            Route::get('/{file}/index-status', [FileIndexController::class, 'status'])->name('index-status');
+            Route::post('/{file}/reindex', [FileIndexController::class, 'reindex'])->name('reindex');
+            Route::delete('/{file}/index', [FileIndexController::class, 'destroy'])->name('index.destroy');
 
             // File versions.
             Route::get('/{file}/versions', [FileVersionController::class, 'index'])->name('versions.index');

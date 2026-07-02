@@ -12,21 +12,25 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Files\UploadFileRequest;
 use App\Http\Resources\Api\V1\FileResource;
 use App\Http\Resources\Api\V1\FileVersionResource;
+use App\Jobs\IndexFileVersion;
 use App\Models\BackupSession;
 use App\Models\FileVersion;
 use App\Models\User;
+use App\Services\Files\FileEligibilityService;
 use App\Services\Files\FileVersionService;
 use App\Support\ApiResponse;
 use App\Support\RelativePath;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\Response;
 
 class FileUploadController extends Controller
 {
-    public function __construct(private readonly FileVersionService $versions) {}
+    public function __construct(
+        private readonly FileVersionService $versions,
+        private readonly FileEligibilityService $eligibility,
+    ) {}
 
     /**
      * Multipart upload that creates a logical file or a new immutable version.
@@ -60,6 +64,12 @@ class FileUploadController extends Controller
 
         $mime = $upload->getMimeType() ?? $upload->getClientMimeType();
         $name = RelativePath::basename($relativePath);
+        $sizeBytes = (int) $upload->getSize();
+
+        $requested = $request->boolean(
+            'request_ai_indexing',
+            $user->backupPolicy?->shouldRequestAiIndexing() ?? true,
+        );
 
         $data = new NewVersionData(
             clientFileId: $request->validated('client_file_id'),
@@ -69,15 +79,17 @@ class FileUploadController extends Controller
             extension: $this->extensionFor($upload->getClientOriginalName(), $name),
             serverMime: $mime,
             category: FileCategory::fromMimeType($mime),
-            sizeBytes: (int) $upload->getSize(),
+            sizeBytes: $sizeBytes,
             sha256: $serverSha256,
             sourceModifiedAt: $request->date('source_modified_at'),
-            aiStatus: $this->resolveAiStatus($user, $request, $mime, (int) $upload->getSize()),
+            aiStatus: $this->eligibility->initialStatus($user, $requested, $mime, $sizeBytes),
         );
 
         $version = $this->versions->createVersion($user, $backupSession, $upload, $data);
 
-        // NOTE: Phase 5 dispatches IndexFileVersion here when ai_status is queued.
+        if ($version->ai_status === AiIndexingStatus::Queued) {
+            IndexFileVersion::dispatch($version->id);
+        }
 
         return $this->respond($version, Response::HTTP_ACCEPTED);
     }
@@ -103,20 +115,6 @@ class FileUploadController extends Controller
         }
 
         return $session;
-    }
-
-    private function resolveAiStatus(User $user, Request $request, string $mime, int $sizeBytes): AiIndexingStatus
-    {
-        $policyDefault = $user->backupPolicy?->shouldRequestAiIndexing() ?? true;
-        $requested = $request->boolean('request_ai_indexing', $policyDefault);
-
-        return match (true) {
-            ! $requested => AiIndexingStatus::NotRequested,
-            ! $user->hasAiConsent() => AiIndexingStatus::NotConsented,
-            ! in_array($mime, (array) config('smartbackup.ai.supported_mime_types'), true) => AiIndexingStatus::SkippedType,
-            $sizeBytes > (int) config('smartbackup.ai.max_file_bytes') => AiIndexingStatus::SkippedSize,
-            default => AiIndexingStatus::Queued,
-        };
     }
 
     private function extensionFor(string $originalName, string $fallbackName): ?string

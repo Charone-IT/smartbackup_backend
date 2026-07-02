@@ -50,6 +50,7 @@ jobs:
       APP_ENV: testing
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       APP_DEBUG: "false"
+      AI_PROVIDER: fake
       CACHE_STORE: array
       DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1

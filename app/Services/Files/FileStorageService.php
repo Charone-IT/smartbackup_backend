@@ -69,6 +69,15 @@ class FileStorageService
         return $this->disk()->exists($key);
     }
 
+    /**
+     * Absolute local path for a stored object (local driver only), used by text
+     * extractors that read the file directly.
+     */
+    public function absolutePath(string $key): string
+    {
+        return $this->disk()->path($key);
+    }
+
     public function download(string $key, string $downloadName): StreamedResponse
     {
         return $this->disk()->download($key, $downloadName);

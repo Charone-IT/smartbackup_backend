@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 class FileVersion extends Model
@@ -71,6 +72,11 @@ class FileVersion extends Model
         return $this->belongsTo(BackupSession::class);
     }
 
+    public function contentIndex(): HasOne
+    {
+        return $this->hasOne(FileContentIndex::class);
+    }
+
     /**
      * @param  Builder<FileVersion>  $query
      * @return Builder<FileVersion>
@@ -92,7 +98,17 @@ class FileVersion extends Model
 
     public function queueForIndexing(): void
     {
+        $this->clearAiFailure(false);
+        $this->indexed_at = null;
         $this->setAiStatus(AiIndexingStatus::Queued);
+    }
+
+    /**
+     * Advance the AI status through the linear indexing pipeline.
+     */
+    public function transitionAiTo(AiIndexingStatus $status): void
+    {
+        $this->setAiStatus($status);
     }
 
     public function markAiSkipped(AiIndexingStatus $status): void

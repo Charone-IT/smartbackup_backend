@@ -10,10 +10,11 @@ and no domain migrations/models/controllers exist yet.
 
 - **Stack:** Laravel 12 · Sanctum · **MySQL 8** · database queue · **no Docker** (basic local setup).
 - **Search design:** embeddings stored as JSON; cosine similarity computed in the application layer.
-- **Done:** Phase 0 (infrastructure) · Phase 1 (API foundation) · Phase 2 (auth + account) · Phase 3 (backup policy + sessions) · Phase 4 (file CRUD + versioning).
-- **Health check:** 95 tests pass (SQLite in-memory), Pint passes, `migrate:fresh` runs cleanly on local MySQL 8.0.41; CI verifies fresh migrations against `mysql:8`.
+- **Done:** Phase 0 (infrastructure) · Phase 1 (API foundation) · Phase 2 (auth + account) · Phase 3 (backup policy + sessions) · Phase 4 (file CRUD + versioning) · Phase 5 (text extraction + AI indexing).
+- **AI:** providers behind contracts; `AI_PROVIDER=fake` (deterministic) in tests/CI; embeddings stored as JSON, cosine similarity in-app.
+- **Health check:** 110 tests pass (SQLite in-memory), Pint passes, `migrate:fresh` runs cleanly on local MySQL 8.0.41; CI verifies fresh migrations against `mysql:8`.
 - **Branch:** `feature/prototype-backup-api`. Working tree has uncommitted changes (not yet committed).
-- **▶ Next up:** Phase 5 — Text extraction & AI indexing.
+- **▶ Next up:** Phase 6 — Semantic / hybrid search.
 
 ## How to use this file
 
@@ -224,48 +225,52 @@ version restore creates a new latest version; `storage_key`/paths never leak.
 ## Phase 5 — Text extraction & AI indexing (2–4 days)
 
 ### Contracts / DTOs
-- [ ] `Contracts/Files/TextExtractor`, `Contracts/Ai/DescriptionGenerator`, `Contracts/Ai/EmbeddingProvider`.
-- [ ] DTOs: `ExtractedDocument`, `FileDescription`, `EmbeddingVector`.
+- [x] `Contracts/Files/TextExtractor`, `Contracts/Ai/DescriptionGenerator`, `Contracts/Ai/EmbeddingProvider`.
+- [x] DTOs: `ExtractedDocument`, `FileDescription`, `EmbeddingVector` (+ `Support/Vector` for cosine).
 
 ### Extraction & eligibility
-- [ ] Extractors: plain text, markdown, PDF (text), DOCX, CSV, JSON.
-- [ ] `FileTextExtractionService` routes MIME → extractor.
-- [ ] `FileEligibilityService` (§7.2): consent + requested + supported MIME + size ≤ limit +
-      not archive/exe + non-empty text + checksum not already indexed for user/model.
-- [ ] Content normalization: encoding, strip control chars, enforce `AI_MAX_EXTRACTED_CHARACTERS`.
+- [x] Extractors: plain text/markdown/CSV/JSON (`PlainTextExtractor`), DOCX (`WordDocumentExtractor`
+      via ZipArchive), PDF (`PdfDocumentExtractor` via `smalot/pdfparser`).
+- [x] `FileTextExtractionService` routes MIME → extractor.
+- [x] `FileEligibilityService` (§7.2): consent + requested + supported MIME + size ≤ limit;
+      empty text → `empty_content` fail; same content+model reused (dedup) in the job.
+- [x] Content normalization: force UTF-8, strip control chars, collapse whitespace, cap at `AI_MAX_EXTRACTED_CHARACTERS`.
 
 ### Vector storage (MySQL — JSON embeddings, app-side similarity)
-- [ ] `file_content_indexes` migration (§8.7) — embedding as `JSON`/`LONGTEXT`,
-      `UNIQUE(file_version_id)`, `content_hash` idx.
-- [ ] `file_content_chunks` migration (§8.8) — embedding as `JSON`, `UNIQUE(index_id, sequence)`.
-- [ ] No native vector index (MySQL has no pgvector). Rank via application-side cosine similarity.
-- [ ] Models + `cosineSimilarityTo`, `replaceMetadata`, `replaceChunks`, and an
-      owner-scoped candidate scope (replaces `scopeNearestTo`).
+- [x] `file_content_indexes` migration (§8.7) — embedding as `JSON`, `UNIQUE(file_version_id)`,
+      `content_hash` idx. Model `$table` pinned (Laravel pluralizes "index" → "indices").
+- [x] `file_content_chunks` migration (§8.8) — embedding as `JSON`, `UNIQUE(index_id, sequence)`.
+- [x] No native vector index. `Support/Vector::cosineSimilarity` + `cosineSimilarityTo`, `replaceChunks`, `usesModel`.
 
 ### Providers
-- [ ] HTTP-client-backed provider implementations behind the interfaces (no vendor SDK in controllers/models).
-- [ ] **Fake** description + embedding providers for tests/CI (never bill a real service).
-- [ ] Bind provider implementations in a service provider based on config.
+- [x] `OpenAiEmbeddingProvider` / `OpenAiDescriptionGenerator` behind the interfaces (Laravel HTTP client, no SDK).
+- [x] **Fake** deterministic providers (bag-of-words embeddings → predictable ordering for Phase 6).
+- [x] `AiServiceProvider` binds by `AI_PROVIDER`; `AI_PROVIDER=fake` in phpunit + CI.
 
 ### Indexing job (§12.2)
-- [ ] `IndexFileVersion` job (queue `ai`), idempotent, with overlap prevention / lock.
-  - [ ] Early return if index exists for same content hash + model.
-  - [ ] Re-check ownership, consent, existence, MIME, size.
-  - [ ] Status flow: `extracting → describing → embedding → indexed` (+ timestamp).
-  - [ ] Structured description output (`description`, `keywords`, `language`) with validation.
-  - [ ] Bounded chunking; batch embeddings; upsert index + chunks in one transaction.
-  - [ ] Emit file-indexed notification.
-  - [ ] Failure: stable code + sanitized message, mark `failed`, exponential backoff for
-        transient errors, no endless retry for unsupported/empty, no partial vectors in search.
-- [ ] `FileIndexingService` owning all state transitions + retries.
+- [x] `IndexFileVersion` job (queue `ai`), idempotent, `WithoutOverlapping` guard.
+  - [x] Early return if already indexed / same content hash + model.
+  - [x] Re-check consent, existence, MIME, size (owner via `file.user`).
+  - [x] Status flow: `extracting → describing → embedding → indexed` (+ timestamp).
+  - [x] Structured description (`description`, `keywords`, `language`) with validation.
+  - [x] Bounded chunking; batch embeddings; upsert index + chunks in one transaction.
+  - [ ] ~~Emit file-indexed notification~~ — deferred to Phase 7 (notifications land there).
+  - [x] Failure: stable code + sanitized message; `Permanent` → mark `failed` (no retry);
+        `Transient` → rethrow for backoff, `failed()` marks it; no partial vectors persisted.
+- [x] `FileIndexingService` owns all state transitions.
 
 ### Endpoints (§11.8)
-- [ ] `GET /files/{file}/index-status` (`200`).
-- [ ] `POST /files/{file}/reindex` (`202`) — re-checks consent/eligibility; server picks model.
-- [ ] `DELETE /files/{file}/index` (`202`) — remove description/chunks/vectors, keep backup.
+- [x] `GET /files/{file}/index-status` (`200`).
+- [x] `POST /files/{file}/reindex` (`202`) — re-checks consent/eligibility; server picks model.
+- [x] `DELETE /files/{file}/index` (`202`) — removes description/chunks/vectors, keeps backup.
 
-**Exit:** every supported fixture indexes via fake provider; unsupported/oversized/empty/
-non-consented get correct skip status; retries don't duplicate chunks/indexes.
+**Exit:** ✅ supported files index via fake provider (description/keywords/embedding/chunks);
+unsupported/oversized/empty/non-consented get correct skip/fail status; retries don't duplicate.
+
+**Phase 5 status:** Complete on 2026-07-02. Added `smalot/pdfparser` dependency, `Permanent`/`Transient`
+indexing exceptions, and wired `IndexFileVersion` dispatch into upload (after commit, when queued).
+110 tests pass (15 new), Pint clean, `migrate:fresh` verified on MySQL. _Deferred: file-indexed
+notification → Phase 7._
 
 ---
 

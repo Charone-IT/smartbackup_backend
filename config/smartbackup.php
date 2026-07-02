@@ -21,6 +21,14 @@ return [
         ),
         'max_file_bytes' => (int) env('AI_MAX_FILE_BYTES', 10_485_760),
         'max_extracted_characters' => (int) env('AI_MAX_EXTRACTED_CHARACTERS', 100_000),
+        'chunk' => [
+            'max_characters' => (int) env('AI_CHUNK_MAX_CHARACTERS', 800),
+            'max_count' => (int) env('AI_CHUNK_MAX_COUNT', 10),
+        ],
+        'openai' => [
+            'api_key' => env('OPENAI_API_KEY'),
+            'base_url' => rtrim((string) env('OPENAI_BASE_URL', 'https://api.openai.com/v1'), '/'),
+        ],
         'search' => [
             'minimum_score' => (float) env('AI_SEARCH_MIN_SCORE', 0.35),
             'semantic_weight' => (float) env('AI_SEARCH_SEMANTIC_WEIGHT', 0.85),
