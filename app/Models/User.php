@@ -83,6 +83,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(File::class);
     }
 
+    public function searchQueries(): HasMany
+    {
+        return $this->hasMany(SearchQuery::class);
+    }
+
     public function grantAiConsent(?DateTimeInterface $at = null): void
     {
         $this->forceFill([

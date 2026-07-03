@@ -70,5 +70,9 @@ class AppServiceProvider extends ServiceProvider
             RateLimiter::for($limiter, fn (Request $request) => Limit::perMinute(5)
                 ->by(mb_strtolower((string) $request->input('email')).'|'.$request->ip()));
         }
+
+        // Search is billed per query, so it is limited per authenticated user.
+        RateLimiter::for('ai-search', fn (Request $request) => Limit::perMinute(30)
+            ->by($request->user()?->id ?: $request->ip()));
     }
 }

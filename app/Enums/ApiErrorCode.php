@@ -4,6 +4,7 @@ namespace App\Enums;
 
 enum ApiErrorCode: string
 {
+    case AiUnavailable = 'AI_UNAVAILABLE';
     case AuthenticationRequired = 'AUTHENTICATION_REQUIRED';
     case ChecksumMismatch = 'CHECKSUM_MISMATCH';
     case Conflict = 'CONFLICT';

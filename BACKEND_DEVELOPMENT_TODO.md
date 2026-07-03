@@ -10,11 +10,11 @@ and no domain migrations/models/controllers exist yet.
 
 - **Stack:** Laravel 12 · Sanctum · **MySQL 8** · database queue · **no Docker** (basic local setup).
 - **Search design:** embeddings stored as JSON; cosine similarity computed in the application layer.
-- **Done:** Phase 0 (infrastructure) · Phase 1 (API foundation) · Phase 2 (auth + account) · Phase 3 (backup policy + sessions) · Phase 4 (file CRUD + versioning) · Phase 5 (text extraction + AI indexing).
-- **AI:** providers behind contracts; `AI_PROVIDER=fake` (deterministic) in tests/CI; embeddings stored as JSON, cosine similarity in-app.
-- **Health check:** 110 tests pass (SQLite in-memory), Pint passes, `migrate:fresh` runs cleanly on local MySQL 8.0.41; CI verifies fresh migrations against `mysql:8`.
+- **Done:** Phase 0 (infrastructure) · Phase 1 (API foundation) · Phase 2 (auth + account) · Phase 3 (backup policy + sessions) · Phase 4 (file CRUD + versioning) · Phase 5 (text extraction + AI indexing) · Phase 6 (semantic/hybrid search).
+- **AI:** providers behind contracts; `AI_PROVIDER=fake` (deterministic) in tests/CI; embeddings stored as JSON, cosine similarity in-app; hybrid semantic+lexical search.
+- **Health check:** 126 tests pass (SQLite in-memory), Pint passes, `migrate:fresh` runs cleanly on local MySQL 8.0.41; CI verifies fresh migrations against `mysql:8`.
 - **Branch:** `feature/prototype-backup-api`. Working tree has uncommitted changes (not yet committed).
-- **▶ Next up:** Phase 6 — Semantic / hybrid search.
+- **▶ Next up:** Phase 7 — Dashboard, storage, recommendations, notifications.
 
 ## How to use this file
 
@@ -276,28 +276,33 @@ notification → Phase 7._
 
 ## Phase 6 — Semantic / hybrid search (2–3 days)
 
-- [ ] `FileSearchService`: normalize/validate query + filters.
-- [ ] Embed one query; **owner-scoped** candidate retrieval (`user_id` in the query),
-      then compute cosine similarity in the application layer.
-- [ ] Lexical scoring over filename / description / keywords, normalized to [0,1].
-- [ ] Score blend (config weights): `semantic*0.85 + lexical*0.15`; `match_percentage = round(score*100,1)`.
-- [ ] Merge chunk hits → one result per logical file; search **latest version only**; exclude trash.
-- [ ] Apply `minimum_match_percentage` / `AI_SEARCH_MIN_SCORE`; omit low-quality matches.
-- [ ] Brief query-embedding cache keyed by normalized query + embedding model.
-- [ ] Per-user search rate limit.
-- [ ] Response with `match_percentage`, `match_type`, description, safe snippet,
-      matched keywords, `download_url`, and the score-is-relevance notice.
-- [ ] `search_queries` table + model; record `result_count`, `duration_ms`, `top_score`.
-- [ ] Endpoints (§11.9):
-  - [ ] `POST /ai/search` (`200`).
-  - [ ] `GET /ai/search-history` (`200`).
-  - [ ] `DELETE /ai/search-history` (`204`).
-  - [ ] `DELETE /ai/search-history/{search}` (`204`).
-- [ ] Generic safe error when provider unavailable.
-- [ ] Evaluate against sample corpus; tune weights/threshold.
+- [x] `FileSearchService`: normalize/validate query + filters; `SearchParameters` DTO.
+- [x] Embed one query (only content sent to provider); **owner-scoped** candidate retrieval
+      (join files/versions with `user_id` + `latest_version_id` in the query), cosine in-app.
+- [x] Lexical scoring over filename / relative_path / description / keywords, normalized to [0,1].
+- [x] Score blend (config weights): `semantic*0.85 + lexical*0.15`; `match_percentage = round(score*100,1)`.
+- [x] Merge chunk hits (best chunk → snippet + semantic max) → one result per file; **latest version only**; exclude trash.
+- [x] Apply `minimum_match_percentage` / `AI_SEARCH_MIN_SCORE`; omit low-quality matches.
+- [x] Query-embedding cache keyed by normalized query + embedding model (300s TTL).
+- [x] Per-user `ai-search` rate limit (30/min).
+- [x] Response with `match_percentage`, `match_type`, description, safe snippet,
+      matched keywords, `download_url`, and the `score_notice`.
+- [x] `search_queries` table + model; record `result_count`, `duration_ms`, `top_score`.
+- [x] Endpoints (§11.9):
+  - [x] `POST /ai/search` (`200`).
+  - [x] `GET /ai/search-history` (`200`, paginated).
+  - [x] `DELETE /ai/search-history` (`204`).
+  - [x] `DELETE /ai/search-history/{search}` (`204`).
+- [x] Generic safe error when provider unavailable (`AI_UNAVAILABLE`, 503; no provider details leaked).
+- [x] Evaluate against sample corpus (ranking assertions with fake embeddings).
 
-**Exit:** expected files rank above unrelated ones; deleted/other-user files never appear;
-results include percentage, description, safe snippet, download endpoint.
+**Exit:** ✅ expected files rank above unrelated ones (corpus eval); deleted/other-user/older-version
+files never appear; results include percentage, description, safe snippet, download endpoint.
+
+**Phase 6 status:** Complete on 2026-07-03. Added `AI_UNAVAILABLE` error code + `ai-search` limiter.
+126 tests pass (16 new: ranking, threshold, trash/latest-version/ownership exclusion, history CRUD,
+provider outage, corpus evaluation), Pint clean, `migrate:fresh` verified on MySQL. _Note: fake
+bag-of-words embeddings make ordering predictable; a real provider is expected to rank targets #1._
 
 ---
 

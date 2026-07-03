@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\V1\Account\DeviceTokenController;
 use App\Http\Controllers\Api\V1\Account\ProfileController;
+use App\Http\Controllers\Api\V1\Ai\SearchController;
+use App\Http\Controllers\Api\V1\Ai\SearchHistoryController;
 use App\Http\Controllers\Api\V1\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Api\V1\Auth\EmailVerificationController;
 use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
@@ -94,6 +96,15 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/{file}/versions/{version}/download', [FileVersionController::class, 'download'])->name('versions.download');
             Route::post('/{file}/versions/{version}/restore', [FileVersionController::class, 'restore'])->name('versions.restore');
             Route::delete('/{file}/versions/{version}', [FileVersionController::class, 'destroy'])->name('versions.destroy');
+        });
+
+        // AI search.
+        Route::prefix('ai')->name('api.v1.ai.')->group(function (): void {
+            Route::post('/search', [SearchController::class, 'search'])
+                ->middleware('throttle:ai-search')->name('search');
+            Route::get('/search-history', [SearchHistoryController::class, 'index'])->name('search-history.index');
+            Route::delete('/search-history', [SearchHistoryController::class, 'clear'])->name('search-history.clear');
+            Route::delete('/search-history/{search}', [SearchHistoryController::class, 'destroy'])->name('search-history.destroy');
         });
     });
 });
