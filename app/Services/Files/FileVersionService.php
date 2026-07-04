@@ -6,6 +6,8 @@ use App\DTOs\NewVersionData;
 use App\Enums\AiIndexingStatus;
 use App\Models\BackupSession;
 use App\Models\File;
+use App\Models\FileContentChunk;
+use App\Models\FileContentIndex;
 use App\Models\FileVersion;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -111,8 +113,14 @@ class FileVersionService
 
         $this->storage->copy($source->storage_key, $storageKey);
 
+        // The restored content is byte-identical, so any existing index can be
+        // copied to the new version without calling the AI provider again.
+        $source->loadMissing('contentIndex.chunks');
+
         try {
             return DB::transaction(function () use ($file, $source, $versionNumber, $storageKey) {
+                $sourceIndex = $source->contentIndex;
+
                 $version = $file->versions()->create([
                     'backup_session_id' => null,
                     'client_upload_id' => (string) Str::uuid(),
@@ -124,8 +132,14 @@ class FileVersionService
                     'size_bytes' => $source->size_bytes,
                     'sha256' => $source->sha256,
                     'source_modified_at' => $source->source_modified_at,
-                    'ai_status' => AiIndexingStatus::NotRequested->value,
+                    'ai_status' => ($sourceIndex ? AiIndexingStatus::Indexed : AiIndexingStatus::NotRequested)->value,
                 ]);
+
+                if ($sourceIndex !== null) {
+                    $version->indexed_at = now();
+                    $version->save();
+                    $this->copyContentIndex($version, $sourceIndex);
+                }
 
                 $file->latest_version_id = $version->id;
                 $file->version_count = $file->versions()->count();
@@ -138,6 +152,29 @@ class FileVersionService
 
             throw $e;
         }
+    }
+
+    private function copyContentIndex(FileVersion $version, FileContentIndex $source): void
+    {
+        $index = $version->contentIndex()->create([
+            'description' => $source->description,
+            'keywords' => $source->keywords,
+            'language' => $source->language,
+            'embedding' => $source->embedding,
+            'description_model' => $source->description_model,
+            'embedding_model' => $source->embedding_model,
+            'content_hash' => $source->content_hash,
+            'provider_request_id' => $source->provider_request_id,
+            'input_tokens' => $source->input_tokens,
+            'indexed_at' => now(),
+        ]);
+
+        $index->replaceChunks($source->chunks->map(fn (FileContentChunk $chunk): array => [
+            'sequence' => $chunk->sequence,
+            'snippet' => $chunk->snippet,
+            'embedding' => $chunk->embedding,
+            'embedding_model' => $chunk->embedding_model,
+        ])->all());
     }
 
     private function resolveExistingFile(User $user, ?string $clientFileId): ?File

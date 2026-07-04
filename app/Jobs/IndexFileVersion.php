@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Exceptions\Ai\PermanentIndexingException;
 use App\Exceptions\Ai\TransientIndexingException;
 use App\Models\FileVersion;
+use App\Notifications\IndexingFailed;
 use App\Services\Files\FileIndexingService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -47,6 +48,7 @@ class IndexFileVersion implements ShouldQueue
         } catch (PermanentIndexingException $e) {
             // Never retried: record a stable, sanitized failure.
             $version->markAiFailed($e->failureCode, $e->getMessage());
+            $version->file->user->notify(new IndexingFailed($version, $e->failureCode));
         }
 
         // TransientIndexingException propagates so the queue retries with backoff.
@@ -64,9 +66,13 @@ class IndexFileVersion implements ShouldQueue
     {
         $code = $exception instanceof TransientIndexingException ? $exception->failureCode : 'indexing_failed';
 
-        FileVersion::find($this->fileVersionId)?->markAiFailed(
-            $code,
-            'Indexing failed after multiple attempts.',
-        );
+        $version = FileVersion::with('file.user')->find($this->fileVersionId);
+
+        if ($version === null) {
+            return;
+        }
+
+        $version->markAiFailed($code, 'Indexing failed after multiple attempts.');
+        $version->file->user->notify(new IndexingFailed($version, $code));
     }
 }

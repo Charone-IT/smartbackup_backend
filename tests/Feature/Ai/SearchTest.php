@@ -221,4 +221,17 @@ class SearchTest extends TestCase
             ->assertUnauthorized()
             ->assertJsonPath('code', 'AUTHENTICATION_REQUIRED');
     }
+
+    public function test_search_is_rate_limited_per_user(): void
+    {
+        Sanctum::actingAs(User::factory()->withAiConsent()->create());
+
+        for ($i = 0; $i < 30; $i++) {
+            $this->postJson('/api/v1/ai/search', ['query' => 'anything'])->assertOk();
+        }
+
+        $this->postJson('/api/v1/ai/search', ['query' => 'anything'])
+            ->assertStatus(429)
+            ->assertJsonPath('code', 'RATE_LIMITED');
+    }
 }

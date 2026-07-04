@@ -857,7 +857,7 @@ Environment/config values:
 
 ```dotenv
 AI_ENABLED=true
-AI_PROVIDER=openai
+AI_PROVIDER=gemini
 AI_DESCRIPTION_MODEL=
 AI_EMBEDDING_MODEL=
 AI_EMBEDDING_DIMENSIONS=
@@ -1237,4 +1237,4 @@ All future Flutter work should be committed to the already-pushed branch:
 - [Laravel 12 API resources](https://laravel.com/docs/12.x/eloquent-resources)
 - [Laravel 12 testing](https://laravel.com/docs/12.x/testing)
 - [Laravel 12 database (MySQL)](https://laravel.com/docs/12.x/database)
-- [OpenAI embeddings API reference](https://platform.openai.com/docs/api-reference/embeddings)
+- [Google Gemini embeddings API reference](https://ai.google.dev/gemini-api/docs/embeddings)

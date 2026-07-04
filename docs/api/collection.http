@@ -1,0 +1,143 @@
+### SmartBackup API — runnable request collection
+### Works with the VS Code "REST Client" extension and the JetBrains HTTP client.
+### Run requests top to bottom; @token and @fileId are captured from responses.
+
+@baseUrl = http://localhost:8000/api/v1
+@email = alex@example.com
+@password = Str0ngPass1
+
+### Health (public)
+GET {{baseUrl}}/health
+
+### Capabilities (public)
+GET {{baseUrl}}/capabilities
+
+### Register (public) — captures the bearer token
+# @name register
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Alex Johnson",
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "password_confirmation": "{{password}}",
+  "device_name": "REST Client",
+  "ai_indexing_consent": true
+}
+
+@token = {{register.response.body.data.token}}
+
+### Login (public) — alternative way to get a token
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}", "device_name": "REST Client" }
+
+### Current account
+GET {{baseUrl}}/me
+Authorization: Bearer {{token}}
+
+### Create or replace the backup policy
+PUT {{baseUrl}}/backup-policy
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "frequency": "daily", "ai_indexing_enabled": true }
+
+### Open a backup session — captures the session id
+# @name session
+POST {{baseUrl}}/backup-sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "client_session_id": "11111111-1111-1111-1111-111111111111", "files_discovered": 1 }
+
+@sessionId = {{session.response.body.data.id}}
+
+### Upload a file (multipart) — captures the file id.
+### Note: sha256 must be the SHA-256 of the file bytes; the server recomputes it.
+# @name upload
+POST {{baseUrl}}/backup-sessions/{{sessionId}}/files
+Authorization: Bearer {{token}}
+Content-Type: multipart/form-data; boundary=----smartbackup
+
+------smartbackup
+Content-Disposition: form-data; name="client_upload_id"
+
+22222222-2222-2222-2222-222222222222
+------smartbackup
+Content-Disposition: form-data; name="relative_path"
+
+/Documents/report.txt
+------smartbackup
+Content-Disposition: form-data; name="sha256"
+
+<replace-with-sha256-of-the-file>
+------smartbackup
+Content-Disposition: form-data; name="file"; filename="report.txt"
+Content-Type: text/plain
+
+The 2025 marketing budget funds advertising and events.
+------smartbackup--
+
+@fileId = {{upload.response.body.data.file.id}}
+
+### Poll AI indexing status
+GET {{baseUrl}}/files/{{fileId}}/index-status
+Authorization: Bearer {{token}}
+
+### List files
+GET {{baseUrl}}/files
+Authorization: Bearer {{token}}
+
+### Download the current version
+GET {{baseUrl}}/files/{{fileId}}/download
+Authorization: Bearer {{token}}
+
+### Version history
+GET {{baseUrl}}/files/{{fileId}}/versions
+Authorization: Bearer {{token}}
+
+### Semantic search
+POST {{baseUrl}}/ai/search
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "query": "marketing advertising budget", "minimum_match_percentage": 20 }
+
+### Search history
+GET {{baseUrl}}/ai/search-history
+Authorization: Bearer {{token}}
+
+### Dashboard
+GET {{baseUrl}}/dashboard
+Authorization: Bearer {{token}}
+
+### Storage breakdown
+GET {{baseUrl}}/storage
+Authorization: Bearer {{token}}
+
+### Recommendations
+GET {{baseUrl}}/recommendations
+Authorization: Bearer {{token}}
+
+### Notifications
+GET {{baseUrl}}/notifications
+Authorization: Bearer {{token}}
+
+### Trash the file
+DELETE {{baseUrl}}/files/{{fileId}}
+Authorization: Bearer {{token}}
+
+### Restore from trash
+POST {{baseUrl}}/files/{{fileId}}/restore
+Authorization: Bearer {{token}}
+
+### Purge permanently (async)
+DELETE {{baseUrl}}/files/{{fileId}}/purge
+Authorization: Bearer {{token}}
+
+### Logout (revoke current token)
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{token}}

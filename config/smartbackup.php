@@ -11,9 +11,9 @@ return [
 
     'ai' => [
         'enabled' => (bool) env('AI_ENABLED', true),
-        'provider' => env('AI_PROVIDER', 'openai'),
-        'description_model' => env('AI_DESCRIPTION_MODEL', 'gpt-5.4-mini'),
-        'embedding_model' => env('AI_EMBEDDING_MODEL', 'text-embedding-3-small'),
+        'provider' => env('AI_PROVIDER', 'gemini'),
+        'description_model' => env('AI_DESCRIPTION_MODEL', 'gemini-2.5-flash'),
+        'embedding_model' => env('AI_EMBEDDING_MODEL', 'gemini-embedding-001'),
         'embedding_dimensions' => (int) env('AI_EMBEDDING_DIMENSIONS', 1536),
         'database_vector_dimensions' => (int) env(
             'AI_DATABASE_VECTOR_DIMENSIONS',
@@ -24,6 +24,10 @@ return [
         'chunk' => [
             'max_characters' => (int) env('AI_CHUNK_MAX_CHARACTERS', 800),
             'max_count' => (int) env('AI_CHUNK_MAX_COUNT', 10),
+        ],
+        'gemini' => [
+            'api_key' => env('GEMINI_API_KEY'),
+            'base_url' => rtrim((string) env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'), '/'),
         ],
         'openai' => [
             'api_key' => env('OPENAI_API_KEY'),

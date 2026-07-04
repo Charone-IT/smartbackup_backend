@@ -10,10 +10,14 @@ use App\Http\Controllers\Api\V1\Auth\PasswordResetController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\Backup\BackupPolicyController;
 use App\Http\Controllers\Api\V1\Backup\BackupSessionController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\Files\FileController;
 use App\Http\Controllers\Api\V1\Files\FileIndexController;
 use App\Http\Controllers\Api\V1\Files\FileUploadController;
 use App\Http\Controllers\Api\V1\Files\FileVersionController;
+use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\RecommendationController;
+use App\Http\Controllers\Api\V1\StorageController;
 use App\Http\Controllers\Api\V1\SystemController;
 use Illuminate\Support\Facades\Route;
 
@@ -72,7 +76,8 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/{session}/retry', [BackupSessionController::class, 'retry'])->name('retry');
 
             // Multipart upload: create a logical file or a new immutable version.
-            Route::post('/{session}/files', [FileUploadController::class, 'store'])->name('files.store');
+            Route::post('/{session}/files', [FileUploadController::class, 'store'])
+                ->middleware('throttle:file-upload')->name('files.store');
         });
 
         // Files, trash, and download.
@@ -87,7 +92,8 @@ Route::prefix('v1')->group(function (): void {
 
             // AI indexing.
             Route::get('/{file}/index-status', [FileIndexController::class, 'status'])->name('index-status');
-            Route::post('/{file}/reindex', [FileIndexController::class, 'reindex'])->name('reindex');
+            Route::post('/{file}/reindex', [FileIndexController::class, 'reindex'])
+                ->middleware('throttle:ai-reindex')->name('reindex');
             Route::delete('/{file}/index', [FileIndexController::class, 'destroy'])->name('index.destroy');
 
             // File versions.
@@ -105,6 +111,19 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/search-history', [SearchHistoryController::class, 'index'])->name('search-history.index');
             Route::delete('/search-history', [SearchHistoryController::class, 'clear'])->name('search-history.clear');
             Route::delete('/search-history/{search}', [SearchHistoryController::class, 'destroy'])->name('search-history.destroy');
+        });
+
+        // Dashboard, storage, and recommendations.
+        Route::get('/dashboard', DashboardController::class)->name('api.v1.dashboard');
+        Route::get('/storage', StorageController::class)->name('api.v1.storage');
+        Route::get('/recommendations', RecommendationController::class)->name('api.v1.recommendations');
+
+        // Notifications.
+        Route::prefix('notifications')->name('api.v1.notifications.')->group(function (): void {
+            Route::get('/', [NotificationController::class, 'index'])->name('index');
+            Route::post('/mark-all-read', [NotificationController::class, 'markAllRead'])->name('mark-all-read');
+            Route::patch('/{notification}', [NotificationController::class, 'update'])->name('update');
+            Route::delete('/{notification}', [NotificationController::class, 'destroy'])->name('destroy');
         });
     });
 });

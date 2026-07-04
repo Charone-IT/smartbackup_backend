@@ -44,7 +44,8 @@ class SystemEndpointsTest extends TestCase
             ->assertJsonPath('data.ai.enabled', true)
             ->assertJsonPath('data.ai.max_file_bytes', 10_485_760)
             ->assertJsonPath('data.features.authentication', true)
-            ->assertJsonPath('data.features.backup_uploads', false)
+            ->assertJsonPath('data.features.backup_uploads', true)
+            ->assertJsonPath('data.features.ai_search', true)
             ->assertJsonFragment(['application/pdf'])
             ->assertJsonFragment(['application/json']);
     }

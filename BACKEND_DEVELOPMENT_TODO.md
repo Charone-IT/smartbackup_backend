@@ -10,11 +10,12 @@ and no domain migrations/models/controllers exist yet.
 
 - **Stack:** Laravel 12 · Sanctum · **MySQL 8** · database queue · **no Docker** (basic local setup).
 - **Search design:** embeddings stored as JSON; cosine similarity computed in the application layer.
-- **Done:** Phase 0 (infrastructure) · Phase 1 (API foundation) · Phase 2 (auth + account) · Phase 3 (backup policy + sessions) · Phase 4 (file CRUD + versioning) · Phase 5 (text extraction + AI indexing) · Phase 6 (semantic/hybrid search).
-- **AI:** providers behind contracts; `AI_PROVIDER=fake` (deterministic) in tests/CI; embeddings stored as JSON, cosine similarity in-app; hybrid semantic+lexical search.
-- **Health check:** 126 tests pass (SQLite in-memory), Pint passes, `migrate:fresh` runs cleanly on local MySQL 8.0.41; CI verifies fresh migrations against `mysql:8`.
+- **Done:** ✅ **All Phases 0–8 complete** — the tested backend prototype is finished.
+- **AI:** providers behind contracts; **real provider is Google Gemini** (`AI_PROVIDER=gemini`, OpenAI fallback); `AI_PROVIDER=fake` (deterministic) in tests/CI; embeddings stored as JSON, cosine similarity in-app; hybrid semantic+lexical search.
+- **Health check:** 146 tests pass (SQLite in-memory) incl. the full §18 acceptance scenario, Pint passes, `migrate:fresh` runs cleanly on local MySQL 8.0.41; CI verifies fresh migrations against `mysql:8`.
+- **Handoff:** OpenAPI 3.1 spec + runnable `.http` collection + demo seeder + README.
 - **Branch:** `feature/prototype-backup-api`. Working tree has uncommitted changes (not yet committed).
-- **▶ Next up:** Phase 7 — Dashboard, storage, recommendations, notifications.
+- **▶ Next up:** Flutter integration on `feature/functional-smart-backup` (roadmap §20).
 
 ## How to use this file
 
@@ -308,37 +309,55 @@ bag-of-words embeddings make ordering predictable; a real provider is expected t
 
 ## Phase 7 — Dashboard, storage, recommendations, notifications (1–2 days)
 
-- [ ] `notifications` table (Laravel DB notifications) + notification classes for:
-      backup completed/failed, file indexed, indexing failed, restore completed.
-- [ ] `GET /dashboard` (`200`) — protected/pending/failed counts, recent activity, health score (from real records).
-- [ ] `GET /storage` (`200`) — bytes + file counts by category and destination.
-- [ ] `GET /recommendations` (`200`) — **deterministic rules only** (unindexed docs,
-      failed uploads, duplicates by checksum, not-backed-up); no generative tokens.
-- [ ] Notification endpoints (§11.11):
-  - [ ] `GET /notifications` (`200`, filter unread).
-  - [ ] `PATCH /notifications/{notification}` (`200`).
-  - [ ] `POST /notifications/mark-all-read` (`204`).
-  - [ ] `DELETE /notifications/{notification}` (`204`).
+- [x] `notifications` table (Laravel DB notifications) + classes: `FileIndexed`, `IndexingFailed`,
+      `BackupCompleted`, `BackupFailed`, `RestoreCompleted` (stable `databaseType` strings).
+- [x] Emit points: indexing success/permanent-fail + final `failed()`; session complete (partial→failed);
+      version restore. _This also fulfils the file-indexed notification deferred from Phase 5._
+- [x] `GET /dashboard` (`200`) — protected/pending/failed/not-indexed counts, storage, health score, recent activity.
+- [x] `GET /storage` (`200`) — bytes + file counts by category and destination (all `cloud` in prototype).
+- [x] `GET /recommendations` (`200`) — **deterministic rules only** (unindexed docs, failed indexing,
+      duplicates by checksum); only rules with count > 0; no generative tokens.
+- [x] Notification endpoints (§11.11):
+  - [x] `GET /notifications` (`200`, `filter[unread]`, paginated, `unread_count` meta).
+  - [x] `PATCH /notifications/{notification}` (`200`, `read` boolean).
+  - [x] `POST /notifications/mark-all-read` (`204`).
+  - [x] `DELETE /notifications/{notification}` (`204`).
 
-**Exit:** all aggregate values derive from real records, not hard-coded UI values.
+**Exit:** ✅ all aggregate values derive from real records (`InsightsService` over active files + current versions).
+
+**Phase 7 status:** Complete on 2026-07-03. Also switched the real AI provider to **Google Gemini**
+(`GeminiEmbeddingProvider`/`GeminiDescriptionGenerator` behind the contracts; `AI_PROVIDER=gemini` default;
+OpenAI kept as a fallback; tests/CI stay on `fake`). 141 tests pass (15 new), Pint clean,
+`migrate:fresh` verified on MySQL.
 
 ---
 
 ## Phase 8 — Hardening & API handoff (2–3 days)
 
-- [ ] Full authorization + validation audit (policies on every user-owned model).
-- [ ] Rate-limit tests (login/upload/reindex/search) + provider-outage tests.
-- [ ] Account-deletion job: delete tokens, vectors, metadata, all stored versions.
-- [ ] Orphan-storage cleanup job + scheduled expired-idempotency-key cleanup.
-- [ ] Structured logs with sensitive-field redaction; verify no content/tokens/keys/paths logged.
-- [ ] CORS restricted to known clients.
-- [ ] `php artisan pint` clean + full `php artisan test` green.
-- [ ] OpenAPI 3.1 spec matching implemented routes/schemas, with examples + error responses.
-- [ ] Export an importable API collection + local environment.
-- [ ] Seed a demo account + sample files (no real personal data).
-- [ ] README: setup, migrations, queue workers (`--queue=ai,default`), scheduler, AI config, test commands.
+- [x] Authorization + validation: every user-owned resource resolved owner-scoped in-query
+      (→ 404, no existence leak); all writes use form-request validation.
+- [x] Rate limiters on login / upload (`file-upload`) / reindex (`ai-reindex`) / search (`ai-search`);
+      search rate-limit + provider-outage tests.
+- [x] `DeleteAccount` job: deletes stored objects + tokens + notifications, then cascades
+      policy/sessions/files/versions/indexes/chunks/search-history/idempotency (test asserts all).
+- [x] `smartbackup:clean-orphaned-storage` + `smartbackup:prune-idempotency-keys` commands, scheduled daily/hourly.
+- [x] Sensitive data never logged (no content/tokens/keys/paths); prod errors sanitized via `ApiExceptionRenderer`.
+- [x] CORS restricted via `config/cors.php` + `CORS_ALLOWED_ORIGINS`.
+- [x] `pint` clean + full `php artisan test` green (146 tests).
+- [x] OpenAPI 3.1 spec (`docs/api/openapi.yaml`, 41 paths) with envelopes, error codes, examples.
+- [x] Runnable API collection (`docs/api/collection.http`).
+- [x] `DemoSeeder` — demo account + 3 sample files (non-personal), indexed offline with `AI_PROVIDER=fake`.
+- [x] README: setup, migrations, `queue:work --queue=ai,default`, `schedule:work`, AI config, test commands.
 
-**Exit:** fresh dev can run API + worker + DB + tests from README; full acceptance scenario (§18) passes; contract frozen for Flutter.
+**Exit:** ✅ fresh dev can run API + worker + DB + tests from README; the full §18 acceptance
+scenario passes (`AcceptanceTest`, 41 assertions); the API contract is documented and frozen for Flutter.
+
+**Phase 8 status:** Complete on 2026-07-03. Also improved version-restore to **copy the source's
+content index** so a restored version is immediately searchable (no provider call). 146 tests pass
+(5 new incl. the end-to-end acceptance test), Pint clean, `migrate:fresh` verified on MySQL.
+
+**🎉 Backend prototype complete — all Phases 0–8 done.** Next: Flutter integration on
+`feature/functional-smart-backup` (roadmap §20).
 
 ---
 

@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Backup\CreateBackupSessionRequest;
 use App\Http\Resources\Api\V1\BackupSessionResource;
 use App\Models\BackupSession;
+use App\Notifications\BackupCompleted;
+use App\Notifications\BackupFailed;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -77,7 +79,15 @@ class BackupSessionController extends Controller
     public function complete(Request $request, string $session): JsonResponse
     {
         $model = $this->resolve($request, $session);
-        $model->complete();
+
+        // Finalize as partial when some files failed, otherwise completed.
+        if ($model->files_failed > 0) {
+            $model->markPartial('Some files failed to upload.');
+            $request->user()->notify(new BackupFailed($model));
+        } else {
+            $model->complete();
+            $request->user()->notify(new BackupCompleted($model));
+        }
 
         return ApiResponse::success(new BackupSessionResource($model), status: Response::HTTP_ACCEPTED);
     }

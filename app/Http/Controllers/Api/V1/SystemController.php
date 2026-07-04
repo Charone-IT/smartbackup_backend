@@ -32,9 +32,10 @@ class SystemController extends Controller
             ],
             'features' => [
                 'authentication' => true,
-                'backup_uploads' => false,
-                'ai_indexing' => false,
-                'ai_search' => false,
+                'backup_uploads' => true,
+                'ai_indexing' => true,
+                'ai_search' => true,
+                'notifications' => true,
             ],
         ]);
     }

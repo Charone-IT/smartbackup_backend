@@ -9,6 +9,7 @@ use App\Jobs\DeleteStoredFile;
 use App\Models\File;
 use App\Models\FileVersion;
 use App\Models\User;
+use App\Notifications\RestoreCompleted;
 use App\Services\Files\FileStorageService;
 use App\Services\Files\FileVersionService;
 use App\Support\ApiResponse;
@@ -55,6 +56,7 @@ class FileVersionController extends Controller
         $source = $this->resolveVersion($model, $version);
 
         $created = $this->versions->restoreVersion($model, $source);
+        $request->user()->notify(new RestoreCompleted($created));
 
         return ApiResponse::success(new FileVersionResource($created), status: Response::HTTP_CREATED);
     }

@@ -28,22 +28,24 @@ removed accordingly.
 
 ## AI provider and models
 
-- Provider: OpenAI behind application-owned interfaces.
-- Description model: `gpt-5.4-mini`.
-- Embedding model: `text-embedding-3-small`.
+- Provider: **Google Gemini** behind application-owned interfaces (`AI_PROVIDER=gemini`).
+  OpenAI implementations remain available behind the same contracts as a fallback.
+- Description model: `gemini-2.5-flash`.
+- Embedding model: `gemini-embedding-001` (output dimensionality 1,536).
 - Embedding dimensions: 1,536.
 - Provider details are configuration, not domain logic. Tests and CI must use
-  deterministic fakes and must never call a billable provider.
+  deterministic fakes (`AI_PROVIDER=fake`) and must never call a billable provider.
 
-The description task is bounded structured summarization, so the mini model is
-preferred over a frontier model for prototype latency and cost. OpenAI documents
-embeddings as suitable for relevance-ranked search and documents 1,536 as the
-default size of `text-embedding-3-small`.
+The description task is bounded structured summarization, so a fast Flash-class
+model is preferred over a frontier model for prototype latency and cost. Gemini
+supports structured JSON output (`responseSchema`) for the description/keywords,
+and a configurable embedding `outputDimensionality`, which is pinned to 1,536 to
+match the stored vector size.
 
 References:
 
-- <https://developers.openai.com/api/docs/models/gpt-5-mini>
-- <https://developers.openai.com/api/docs/guides/embeddings>
+- <https://ai.google.dev/gemini-api/docs/embeddings>
+- <https://ai.google.dev/gemini-api/docs/structured-output>
 
 ## File limits
 

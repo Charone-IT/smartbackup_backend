@@ -12,6 +12,7 @@ use App\Exceptions\Ai\PermanentIndexingException;
 use App\Exceptions\Ai\TransientIndexingException;
 use App\Models\FileContentIndex;
 use App\Models\FileVersion;
+use App\Notifications\FileIndexed;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -102,6 +103,7 @@ class FileIndexingService
         });
 
         $version->markIndexed(now());
+        $version->file->user->notify(new FileIndexed($version));
     }
 
     private function assertValidDescription(FileDescription $description): void

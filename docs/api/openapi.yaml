@@ -1,0 +1,663 @@
+openapi: 3.1.0
+info:
+  title: SmartBackup API
+  version: "1.0.0"
+  description: >
+    Prototype API for authenticated file backup, immutable versioning, asynchronous
+    AI content indexing, and semantic/hybrid file search. All endpoints are under
+    `/api/v1`. Times are UTC ISO-8601. Public IDs are UUID strings; internal numeric
+    IDs and physical storage keys are never exposed.
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: System
+  - name: Authentication
+  - name: Account
+  - name: Backup policy
+  - name: Backup sessions
+  - name: Files
+  - name: File versions
+  - name: AI indexing
+  - name: AI search
+  - name: Insights
+  - name: Notifications
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Liveness and API version
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+  /capabilities:
+    get:
+      tags: [System]
+      summary: Supported MIME types, limits, and feature flags
+      security: []
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+
+  /auth/register:
+    post:
+      tags: [Authentication]
+      summary: Create an account and issue a device token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201": { $ref: "#/components/responses/AuthTokenResponse" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/Error" }
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Validate credentials and issue a device token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, device_name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                device_name: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/AuthTokenResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+  /auth/forgot-password:
+    post:
+      tags: [Authentication]
+      summary: Send a password reset link (no account-existence disclosure)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [email], properties: { email: { type: string, format: email } } }
+      responses:
+        "202": { $ref: "#/components/responses/Success" }
+  /auth/reset-password:
+    post:
+      tags: [Authentication]
+      summary: Reset the password using a token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, email, password, password_confirmation]
+              properties:
+                token: { type: string }
+                email: { type: string, format: email }
+                password: { type: string }
+                password_confirmation: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /auth/email/verification-notification:
+    post:
+      tags: [Authentication]
+      summary: Resend the email verification message
+      responses:
+        "202": { $ref: "#/components/responses/Success" }
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke the current token
+      responses:
+        "204": { description: No content }
+  /auth/logout-all:
+    post:
+      tags: [Authentication]
+      summary: Revoke all of the user's tokens
+      responses:
+        "204": { description: No content }
+
+  /me:
+    get:
+      tags: [Account]
+      summary: Current account and preferences
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+    patch:
+      tags: [Account]
+      summary: Update name and allowed preferences
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                ai_indexing_consent: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+    delete:
+      tags: [Account]
+      summary: Queue account and file deletion (requires current password)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [current_password], properties: { current_password: { type: string } } }
+      responses:
+        "202": { $ref: "#/components/responses/Success" }
+  /me/password:
+    patch:
+      tags: [Account]
+      summary: Change password after confirming the current password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, password, password_confirmation]
+              properties:
+                current_password: { type: string }
+                password: { type: string }
+                password_confirmation: { type: string }
+      responses:
+        "204": { description: No content }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/devices:
+    get:
+      tags: [Account]
+      summary: List active device tokens (never token values)
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+  /me/devices/{tokenId}:
+    delete:
+      tags: [Account]
+      summary: Revoke a device token
+      parameters:
+        - { name: tokenId, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: No content }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /backup-policy:
+    get:
+      tags: [Backup policy]
+      summary: The user's effective policy (created with defaults on first read)
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+    put:
+      tags: [Backup policy]
+      summary: Create or replace the policy
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BackupPolicy" }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /backup-sessions:
+    get:
+      tags: [Backup sessions]
+      summary: Paginated session history
+      parameters:
+        - { name: "filter[status]", in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/PageNumber" }
+        - { $ref: "#/components/parameters/PageSize" }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+    post:
+      tags: [Backup sessions]
+      summary: Open a session (idempotent on client_session_id)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [client_session_id]
+              properties:
+                client_session_id: { type: string, format: uuid }
+                started_at: { type: string, format: date-time }
+                files_discovered: { type: integer, minimum: 0 }
+      responses:
+        "201": { $ref: "#/components/responses/Success" }
+        "200": { $ref: "#/components/responses/Success", description: "Idempotent replay" }
+  /backup-sessions/{session}:
+    get:
+      tags: [Backup sessions]
+      summary: Session detail
+      parameters: [{ $ref: "#/components/parameters/Session" }]
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "404": { $ref: "#/components/responses/Error" }
+  /backup-sessions/{session}/complete:
+    post:
+      tags: [Backup sessions]
+      summary: Finalize the session (completed or partial)
+      parameters: [{ $ref: "#/components/parameters/Session" }]
+      responses:
+        "202": { $ref: "#/components/responses/Success" }
+        "409": { $ref: "#/components/responses/Error" }
+  /backup-sessions/{session}/cancel:
+    post:
+      tags: [Backup sessions]
+      summary: Cancel an open/processing session
+      parameters: [{ $ref: "#/components/parameters/Session" }]
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "409": { $ref: "#/components/responses/Error" }
+  /backup-sessions/{session}/retry:
+    post:
+      tags: [Backup sessions]
+      summary: Retry a failed/partial session
+      parameters: [{ $ref: "#/components/parameters/Session" }]
+      responses:
+        "202": { $ref: "#/components/responses/Success" }
+        "409": { $ref: "#/components/responses/Error" }
+  /backup-sessions/{session}/files:
+    post:
+      tags: [Files]
+      summary: Multipart upload; creates a logical file or a new immutable version
+      parameters: [{ $ref: "#/components/parameters/Session" }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, client_upload_id, relative_path, sha256]
+              properties:
+                file: { type: string, format: binary }
+                client_file_id: { type: string }
+                client_upload_id: { type: string, format: uuid }
+                relative_path: { type: string }
+                source_modified_at: { type: string, format: date-time }
+                sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+                request_ai_indexing: { type: boolean }
+      responses:
+        "202": { $ref: "#/components/responses/Success" }
+        "200": { $ref: "#/components/responses/Success", description: "Idempotent replay" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /files:
+    get:
+      tags: [Files]
+      summary: Paginated files with filters and lexical query
+      parameters:
+        - { name: query, in: query, schema: { type: string } }
+        - { name: "filter[status]", in: query, schema: { type: string, enum: [protected, pending, failed, not_indexed] } }
+        - { name: "filter[category]", in: query, schema: { type: string } }
+        - { name: "filter[trash]", in: query, schema: { type: boolean } }
+        - { name: "filter[ai_status]", in: query, schema: { type: string } }
+        - { name: "filter[modified_after]", in: query, schema: { type: string, format: date-time } }
+        - { name: "filter[path_prefix]", in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/PageNumber" }
+        - { $ref: "#/components/parameters/PageSize" }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+  /files/{file}:
+    get:
+      tags: [Files]
+      summary: File metadata, current version, and AI status
+      parameters: [{ $ref: "#/components/parameters/File" }]
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Files]
+      summary: Rename or update the normalized relative path
+      parameters: [{ $ref: "#/components/parameters/File" }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                relative_path: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Files]
+      summary: Soft-delete into trash
+      parameters: [{ $ref: "#/components/parameters/File" }]
+      responses:
+        "204": { description: No content }
+  /files/{file}/restore:
+    post:
+      tags: [Files]
+      summary: Restore a trashed file
+      parameters: [{ $ref: "#/components/parameters/File" }]
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+  /files/{file}/purge:
+    delete:
+      tags: [Files]
+      summary: Permanently remove metadata, indexes, and stored versions (async)
+      parameters: [{ $ref: "#/components/parameters/File" }]
+      responses:
+        "202": { $ref: "#/components/responses/Success" }
+  /files/{file}/download:
+    get:
+      tags: [Files]
+      summary: Stream the current version
+      parameters: [{ $ref: "#/components/parameters/File" }]
+      responses:
+        "200": { description: File stream, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /files/{file}/index-status:
+    get:
+      tags: [AI indexing]
+      summary: Latest-version indexing state, description, keywords, safe failure
+      parameters: [{ $ref: "#/components/parameters/File" }]
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+  /files/{file}/reindex:
+    post:
+      tags: [AI indexing]
+      summary: Retry/rebuild the latest-version index (server picks the model)
+      parameters: [{ $ref: "#/components/parameters/File" }]
+      responses:
+        "202": { $ref: "#/components/responses/Success" }
+  /files/{file}/index:
+    delete:
+      tags: [AI indexing]
+      summary: Remove description, chunks, and vectors while preserving the backup
+      parameters: [{ $ref: "#/components/parameters/File" }]
+      responses:
+        "202": { $ref: "#/components/responses/Success" }
+
+  /files/{file}/versions:
+    get:
+      tags: [File versions]
+      summary: Immutable version timeline
+      parameters: [{ $ref: "#/components/parameters/File" }]
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+  /files/{file}/versions/{version}:
+    get:
+      tags: [File versions]
+      summary: Version metadata and indexing information
+      parameters: [{ $ref: "#/components/parameters/File" }, { $ref: "#/components/parameters/Version" }]
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+    delete:
+      tags: [File versions]
+      summary: Permanently delete a non-current version (async)
+      parameters: [{ $ref: "#/components/parameters/File" }, { $ref: "#/components/parameters/Version" }]
+      responses:
+        "202": { $ref: "#/components/responses/Success" }
+        "409": { $ref: "#/components/responses/Error" }
+  /files/{file}/versions/{version}/download:
+    get:
+      tags: [File versions]
+      summary: Download a specific version
+      parameters: [{ $ref: "#/components/parameters/File" }, { $ref: "#/components/parameters/Version" }]
+      responses:
+        "200": { description: File stream, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+  /files/{file}/versions/{version}/restore:
+    post:
+      tags: [File versions]
+      summary: Copy an older version into a new current version
+      parameters: [{ $ref: "#/components/parameters/File" }, { $ref: "#/components/parameters/Version" }]
+      responses:
+        "201": { $ref: "#/components/responses/Success" }
+  /ai/search:
+    post:
+      tags: [AI search]
+      summary: Semantic/hybrid search over the user's latest indexed versions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SearchRequest" }
+      responses:
+        "200": { $ref: "#/components/responses/SearchResponse" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /ai/search-history:
+    get:
+      tags: [AI search]
+      summary: Paginated recent searches
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+    delete:
+      tags: [AI search]
+      summary: Clear all history
+      responses:
+        "204": { description: No content }
+  /ai/search-history/{search}:
+    delete:
+      tags: [AI search]
+      summary: Delete one search
+      parameters: [{ name: search, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: No content }
+
+  /dashboard:
+    get:
+      tags: [Insights]
+      summary: Protected/pending/failed counts, storage, health score, recent activity
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+  /storage:
+    get:
+      tags: [Insights]
+      summary: Bytes and file counts by category and destination
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+  /recommendations:
+    get:
+      tags: [Insights]
+      summary: Rule-based recommendations (deterministic)
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Paginated notifications
+      parameters:
+        - { name: "filter[unread]", in: query, schema: { type: boolean } }
+        - { $ref: "#/components/parameters/PageNumber" }
+        - { $ref: "#/components/parameters/PageSize" }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+  /notifications/mark-all-read:
+    post:
+      tags: [Notifications]
+      summary: Mark all notifications read
+      responses:
+        "204": { description: No content }
+  /notifications/{notification}:
+    patch:
+      tags: [Notifications]
+      summary: Mark one read/unread
+      parameters: [{ name: notification, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [read], properties: { read: { type: boolean } } }
+      responses:
+        "200": { $ref: "#/components/responses/Success" }
+    delete:
+      tags: [Notifications]
+      summary: Delete one notification
+      parameters: [{ name: notification, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: No content }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Sanctum personal access token.
+
+  parameters:
+    PageNumber: { name: "page[number]", in: query, schema: { type: integer, minimum: 1 } }
+    PageSize: { name: "page[size]", in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+    Session: { name: session, in: path, required: true, schema: { type: string, format: uuid } }
+    File: { name: file, in: path, required: true, schema: { type: string, format: uuid } }
+    Version: { name: version, in: path, required: true, schema: { type: string, format: uuid } }
+
+  schemas:
+    Meta:
+      type: object
+      properties:
+        request_id: { type: string }
+    SuccessEnvelope:
+      type: object
+      properties:
+        data: {}
+        meta: { $ref: "#/components/schemas/Meta" }
+    ErrorEnvelope:
+      type: object
+      properties:
+        message: { type: string }
+        code:
+          type: string
+          enum: [AUTHENTICATION_REQUIRED, INVALID_CREDENTIALS, FORBIDDEN, RESOURCE_NOT_FOUND,
+                 VALIDATION_FAILED, CONFLICT, UPLOAD_TOO_LARGE, UNSUPPORTED_FILE_TYPE,
+                 CHECKSUM_MISMATCH, RATE_LIMITED, AI_UNAVAILABLE, METHOD_NOT_ALLOWED, INTERNAL_ERROR]
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+        request_id: { type: string }
+    RegisterRequest:
+      type: object
+      required: [name, email, password, password_confirmation, device_name]
+      properties:
+        name: { type: string, maxLength: 120 }
+        email: { type: string, format: email }
+        password: { type: string }
+        password_confirmation: { type: string }
+        device_name: { type: string }
+        ai_indexing_consent: { type: boolean }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        ai_indexing_consent: { type: boolean }
+        ai_consent_at: { type: [string, "null"], format: date-time }
+    BackupPolicy:
+      type: object
+      properties:
+        frequency: { type: string, enum: [realtime, daily, weekly, manual] }
+        network: { type: string, enum: [wifi, any] }
+        minimum_battery_percent: { type: integer, minimum: 0, maximum: 100 }
+        destination: { type: string, enum: [cloud] }
+        maximum_file_bytes: { type: integer, minimum: 1 }
+        included_types: { type: array, items: { type: string } }
+        excluded_paths: { type: array, items: { type: string } }
+        ai_indexing_enabled: { type: boolean }
+    SearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string, minLength: 1, maxLength: 1000 }
+        limit: { type: integer, minimum: 1, maximum: 50 }
+        minimum_match_percentage: { type: number, minimum: 0, maximum: 100 }
+        filters:
+          type: object
+          properties:
+            categories: { type: array, items: { type: string } }
+            mime_types: { type: array, items: { type: string } }
+            path_prefix: { type: string }
+            modified_after: { type: string, format: date-time }
+    SearchResult:
+      type: object
+      properties:
+        file:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            relative_path: { type: string }
+            mime_type: { type: string }
+            size_bytes: { type: integer }
+            version: { type: integer }
+        match_percentage: { type: number }
+        match_type: { type: string, enum: [semantic, lexical, hybrid] }
+        description: { type: string }
+        matched_snippet: { type: [string, "null"] }
+        matched_keywords: { type: array, items: { type: string } }
+        download_url: { type: string }
+
+  responses:
+    Success:
+      description: Success
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/SuccessEnvelope" }
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            message: The given data was invalid.
+            code: VALIDATION_FAILED
+            errors: { email: ["The email field must be a valid email address."] }
+            request_id: "01J..."
+    UserResponse:
+      description: The current user
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/SuccessEnvelope"
+              - properties: { data: { $ref: "#/components/schemas/User" } }
+    AuthTokenResponse:
+      description: A user and a plain-text bearer token (returned once)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+                  token: { type: string }
+                  token_type: { type: string, example: Bearer }
+    SearchResponse:
+      description: Ranked search results
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: object
+                properties:
+                  query: { type: string }
+                  results: { type: array, items: { $ref: "#/components/schemas/SearchResult" } }
+              meta:
+                type: object
+                properties:
+                  result_count: { type: integer }
+                  duration_ms: { type: integer }
+                  score_notice: { type: string }
