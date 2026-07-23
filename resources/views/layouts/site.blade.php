@@ -27,10 +27,9 @@
             <nav id="site-navigation" class="site-nav" data-site-nav>
                 <a href="#features">Features</a>
                 <a href="#how">How it works</a>
-                <a href="#pricing">Pricing</a>
                 <a href="#faq">FAQ</a>
                 <a class="nav-admin" href="{{ route('admin.login') }}">Admin</a>
-                <a class="btn btn-primary btn-sm" href="#get-started">Open your vault</a>
+                <a class="btn btn-primary btn-sm" href="#get-started">Download the app</a>
             </nav>
         </div>
     </header>
@@ -50,7 +49,7 @@
                 <h3>Product</h3>
                 <a href="#features">Features</a>
                 <a href="#how">How it works</a>
-                <a href="#pricing">Pricing</a>
+                <a href="#faq">FAQ</a>
                 <a href="https://smartbackup.fobs.dev/api/v1/health" rel="noopener">API status</a>
             </div>
             <div>

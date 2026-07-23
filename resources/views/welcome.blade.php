@@ -8,7 +8,7 @@
             <h1>The vault that<br><span class="grad">backs itself up.</span></h1>
             <p class="hero-lead">Smart Backup quietly protects every photo and document, indexes them with AI, and hands anything back the instant you need it.</p>
             <div class="hero-actions">
-                <a class="btn btn-primary btn-lg" href="#get-started">Open your vault <span aria-hidden="true">→</span></a>
+                <a class="btn btn-primary btn-lg" href="#get-started">Download the app <span aria-hidden="true">→</span></a>
                 <a class="btn btn-ghost btn-lg" href="#how">See how it works</a>
             </div>
             <div class="hero-meta">
@@ -145,58 +145,6 @@
                 <span class="orb o2">indexed</span>
                 <span class="orb o3">recoverable</span>
             </div>
-        </div>
-    </div>
-</section>
-
-<section id="pricing" class="section">
-    <div class="site-container">
-        <div class="section-head">
-            <span class="kicker">Pricing</span>
-            <h2>Protection that scales with your memories</h2>
-            <p>Start free. Upgrade only when you outgrow it. Cancel anytime — your files always stay yours.</p>
-        </div>
-        <div class="plans">
-            <article class="plan">
-                <h3>Personal</h3>
-                <div class="price">Free<span></span></div>
-                <p class="note">For getting your essentials safe.</p>
-                <ul>
-                    <li>5 GB encrypted storage</li>
-                    <li>Automatic photo &amp; document backup</li>
-                    <li>Version history &amp; recovery</li>
-                    <li>One device</li>
-                </ul>
-                <a class="btn btn-ghost" href="#get-started">Start free</a>
-            </article>
-
-            <article class="plan featured">
-                <span class="badge">Most popular</span>
-                <h3>Pro</h3>
-                <div class="price">$6<span>/mo</span></div>
-                <p class="note">For power users who never want to lose a thing.</p>
-                <ul>
-                    <li>1 TB encrypted storage</li>
-                    <li>AI content &amp; image search</li>
-                    <li>Unlimited version history</li>
-                    <li>Up to 5 devices</li>
-                    <li>Priority recovery</li>
-                </ul>
-                <a class="btn btn-primary" href="#get-started">Open your vault</a>
-            </article>
-
-            <article class="plan">
-                <h3>Family</h3>
-                <div class="price">$12<span>/mo</span></div>
-                <p class="note">One vault for the whole household.</p>
-                <ul>
-                    <li>4 TB shared storage</li>
-                    <li>Everything in Pro</li>
-                    <li>Up to 6 members</li>
-                    <li>Shared &amp; private spaces</li>
-                </ul>
-                <a class="btn btn-ghost" href="#get-started">Protect your family</a>
-            </article>
         </div>
     </div>
 </section>
