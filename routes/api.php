@@ -39,7 +39,7 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('throttle:auth-reset')->name('reset-password');
     });
 
-    Route::middleware('auth:sanctum')->group(function (): void {
+    Route::middleware(['auth:sanctum', 'active'])->group(function (): void {
         Route::get('/auth-check', [SystemController::class, 'authCheck'])
             ->name('api.v1.auth-check');
 

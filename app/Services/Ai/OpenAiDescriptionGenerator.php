@@ -37,6 +37,38 @@ class OpenAiDescriptionGenerator implements DescriptionGenerator
             throw new TransientIndexingException('description_provider_error', 'The description provider is unavailable.');
         }
 
+        return $this->parse($response);
+    }
+
+    public function describeImage(string $absolutePath, string $mimeType, string $name): FileDescription
+    {
+        $bytes = @file_get_contents($absolutePath);
+
+        if ($bytes === false) {
+            throw new PermanentIndexingException('image_unreadable', 'The image could not be read for indexing.');
+        }
+
+        try {
+            $response = $this->client()->post('/chat/completions', [
+                'model' => $this->model(),
+                'response_format' => ['type' => 'json_object'],
+                'messages' => [
+                    ['role' => 'system', 'content' => 'Describe the image for search. Note objects, people, scene, setting, colors, actions, and any visible text. Reply with strict JSON: {"description": string, "keywords": string[], "language": string (ISO 639-1)}.'],
+                    ['role' => 'user', 'content' => [
+                        ['type' => 'text', 'text' => 'Filename: '.$name],
+                        ['type' => 'image_url', 'image_url' => ['url' => 'data:'.$mimeType.';base64,'.base64_encode($bytes)]],
+                    ]],
+                ],
+            ]);
+        } catch (Throwable $e) {
+            throw new TransientIndexingException('description_provider_error', 'The description provider is unavailable.');
+        }
+
+        return $this->parse($response);
+    }
+
+    private function parse(\Illuminate\Http\Client\Response $response): FileDescription
+    {
         if ($response->failed()) {
             throw new TransientIndexingException('description_provider_error', 'The description provider returned an error.');
         }

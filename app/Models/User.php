@@ -18,6 +18,12 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
 
+    protected $attributes = [
+        'is_admin' => false,
+        'is_active' => true,
+        'ai_indexing_consent' => false,
+    ];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -27,6 +33,8 @@ class User extends Authenticatable implements MustVerifyEmail
         'name',
         'email',
         'password',
+        'is_admin',
+        'is_active',
     ];
 
     /**
@@ -49,6 +57,8 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_admin' => 'boolean',
+            'is_active' => 'boolean',
             'ai_indexing_consent' => 'boolean',
             'ai_consent_at' => 'datetime',
         ];

@@ -21,7 +21,7 @@ class FileEligibilityService
             ! $requested => AiIndexingStatus::NotRequested,
             ! $user->hasAiConsent() => AiIndexingStatus::NotConsented,
             ! $this->isSupportedType($mimeType) => AiIndexingStatus::SkippedType,
-            $sizeBytes > $this->maxBytes() => AiIndexingStatus::SkippedSize,
+            $sizeBytes > $this->maxBytesFor($mimeType) => AiIndexingStatus::SkippedSize,
             default => AiIndexingStatus::Queued,
         };
     }
@@ -35,7 +35,7 @@ class FileEligibilityService
         return match (true) {
             ! $version->file->user->hasAiConsent() => AiIndexingStatus::NotConsented,
             ! $this->isSupportedType($version->server_mime_type) => AiIndexingStatus::SkippedType,
-            $version->size_bytes > $this->maxBytes() => AiIndexingStatus::SkippedSize,
+            $version->size_bytes > $this->maxBytesFor($version->server_mime_type) => AiIndexingStatus::SkippedSize,
             default => null,
         };
     }
@@ -45,8 +45,20 @@ class FileEligibilityService
         return in_array($mimeType, (array) config('smartbackup.ai.supported_mime_types'), true);
     }
 
+    public function isImageType(string $mimeType): bool
+    {
+        return str_starts_with($mimeType, 'image/');
+    }
+
     public function maxBytes(): int
     {
         return (int) config('smartbackup.ai.max_file_bytes');
+    }
+
+    public function maxBytesFor(string $mimeType): int
+    {
+        return $this->isImageType($mimeType)
+            ? (int) config('smartbackup.ai.image_max_file_bytes')
+            : (int) config('smartbackup.ai.max_file_bytes');
     }
 }

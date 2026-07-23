@@ -35,6 +35,20 @@ class FakeDescriptionGenerator implements DescriptionGenerator
         );
     }
 
+    public function describeImage(string $absolutePath, string $mimeType, string $name): FileDescription
+    {
+        $base = pathinfo($name, PATHINFO_FILENAME);
+        $description = trim('Image file '.$name.'. '.preg_replace('/[_\-]+/', ' ', $base));
+
+        return new FileDescription(
+            description: $description !== '' ? $description : 'Image with no readable description.',
+            keywords: $this->keywords($base.' '.$mimeType.' image photo'),
+            language: 'en',
+            providerRequestId: null,
+            inputTokens: 0,
+        );
+    }
+
     /**
      * The five most frequent meaningful words.
      *

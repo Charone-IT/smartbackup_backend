@@ -31,6 +31,14 @@ class AuthenticatedSessionController extends Controller
             );
         }
 
+        if (! $user->is_active) {
+            return ApiResponse::error(
+                'This account has been suspended. Contact support for assistance.',
+                ApiErrorCode::Forbidden,
+                Response::HTTP_FORBIDDEN,
+            );
+        }
+
         $token = $user->createToken($request->validated('device_name'))->plainTextToken;
 
         return ApiResponse::success([

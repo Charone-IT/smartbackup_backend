@@ -67,7 +67,10 @@ class FileExtractionTest extends TestCase
         $this->assertSame(AiIndexingStatus::Queued, $service->initialStatus($consented, true, 'application/pdf', 1_000));
         $this->assertSame(AiIndexingStatus::NotRequested, $service->initialStatus($consented, false, 'application/pdf', 1_000));
         $this->assertSame(AiIndexingStatus::NotConsented, $service->initialStatus($noConsent, true, 'application/pdf', 1_000));
-        $this->assertSame(AiIndexingStatus::SkippedType, $service->initialStatus($consented, true, 'image/png', 1_000));
+        // Images are indexed via the vision path.
+        $this->assertSame(AiIndexingStatus::Queued, $service->initialStatus($consented, true, 'image/png', 1_000));
+        // Audio remains unsupported.
+        $this->assertSame(AiIndexingStatus::SkippedType, $service->initialStatus($consented, true, 'audio/mpeg', 1_000));
         $this->assertSame(AiIndexingStatus::SkippedSize, $service->initialStatus($consented, true, 'application/pdf', 20 * 1024 * 1024));
     }
 }

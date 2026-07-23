@@ -5,6 +5,11 @@ return [
         'version' => 'v1',
     ],
 
+    'admin' => [
+        'email' => env('ADMIN_EMAIL', 'admin@smartbackup.com'),
+        'password' => env('ADMIN_PASSWORD', 'admin@smartbackup'),
+    ],
+
     'backup' => [
         'max_file_bytes' => (int) env('BACKUP_MAX_FILE_BYTES', 524_288_000),
     ],
@@ -48,6 +53,17 @@ return [
             'text/csv',
             'application/csv',
             'application/json',
+            // Images are indexed via the vision path (see FileIndexingService).
+            'image/jpeg',
+            'image/png',
+            'image/webp',
+            'image/gif',
+            'image/heic',
+            'image/heif',
         ],
+
+        // Images are described by a vision model instead of text extraction.
+        // Vision inputs are often larger than documents, so allow a bigger cap.
+        'image_max_file_bytes' => (int) env('AI_IMAGE_MAX_FILE_BYTES', 20_971_520),
     ],
 ];

@@ -27,6 +27,7 @@ class FileIndexingService
         private readonly FileEligibilityService $eligibility,
         private readonly DescriptionGenerator $descriptions,
         private readonly EmbeddingProvider $embeddings,
+        private readonly FileStorageService $storage,
     ) {}
 
     public function index(FileVersion $version): void
@@ -46,6 +47,20 @@ class FileIndexingService
             return;
         }
 
+        if ($this->eligibility->isImageType($version->server_mime_type)) {
+            $this->indexImage($version, $existing);
+
+            return;
+        }
+
+        $this->indexDocument($version, $existing);
+    }
+
+    /**
+     * Text path: extract readable text, summarize it, then embed.
+     */
+    private function indexDocument(FileVersion $version, ?FileContentIndex $existing): void
+    {
         $version->transitionAiTo(AiIndexingStatus::Extracting);
         $text = $this->extraction->extract($version);
 
@@ -56,8 +71,7 @@ class FileIndexingService
         $contentHash = hash('sha256', $text);
 
         // Same content already embedded with the same model: reuse it.
-        if ($existing !== null && $existing->content_hash === $contentHash
-            && $existing->embedding_model === $this->embeddings->model()) {
+        if ($this->canReuse($existing, $contentHash)) {
             $version->markIndexed($existing->indexed_at ?? now());
 
             return;
@@ -69,8 +83,52 @@ class FileIndexingService
         );
         $this->assertValidDescription($description);
 
-        $snippets = $this->chunk($text);
+        $this->persist($version, $description, $this->chunk($text), $contentHash);
+    }
 
+    /**
+     * Vision path: an image has no extractable text, so a vision model produces
+     * the description directly and that text becomes the searchable content.
+     */
+    private function indexImage(FileVersion $version, ?FileContentIndex $existing): void
+    {
+        // The image bytes are the content; the version's checksum keys reuse.
+        $contentHash = (string) $version->sha256;
+
+        if ($this->canReuse($existing, $contentHash)) {
+            $version->markIndexed($existing->indexed_at ?? now());
+
+            return;
+        }
+
+        $version->transitionAiTo(AiIndexingStatus::Describing);
+        $description = $this->descriptions->describeImage(
+            $this->storage->absolutePath($version->storage_key),
+            $version->server_mime_type,
+            $version->original_name,
+        );
+        $this->assertValidDescription($description);
+
+        // Make the description + keywords searchable through chunk/lexical scoring.
+        $searchText = trim($description->description.' '.implode(' ', $description->keywords));
+
+        $this->persist($version, $description, $this->chunk($searchText), $contentHash);
+    }
+
+    private function canReuse(?FileContentIndex $existing, string $contentHash): bool
+    {
+        return $existing !== null
+            && $existing->content_hash === $contentHash
+            && $existing->embedding_model === $this->embeddings->model();
+    }
+
+    /**
+     * Embed the description + snippets and store the index and its chunks.
+     *
+     * @param  list<string>  $snippets
+     */
+    private function persist(FileVersion $version, FileDescription $description, array $snippets, string $contentHash): void
+    {
         $version->transitionAiTo(AiIndexingStatus::Embedding);
         $inputs = array_merge([$description->description], $snippets);
         $vectors = $this->embeddings->embed($inputs);

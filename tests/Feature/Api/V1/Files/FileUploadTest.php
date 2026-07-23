@@ -132,8 +132,12 @@ class FileUploadTest extends TestCase
 
         Sanctum::actingAs($this->user);
 
-        // Unsupported type (image) -> skipped_type.
+        // Images are supported via the vision path -> queued.
         $this->upload(['client_file_id' => 'img'], name: 'photo.png')
+            ->assertJsonPath('data.version.ai_status', 'queued');
+
+        // Genuinely unsupported type (audio) -> skipped_type.
+        $this->upload(['client_file_id' => 'song'], name: 'track.mp3')
             ->assertJsonPath('data.version.ai_status', 'skipped_type');
 
         // Explicitly not requested.
