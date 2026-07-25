@@ -17,7 +17,9 @@ return [
     'ai' => [
         'enabled' => (bool) env('AI_ENABLED', true),
         'provider' => env('AI_PROVIDER', 'gemini'),
-        'description_model' => env('AI_DESCRIPTION_MODEL', 'gemini-2.5-flash'),
+        // gemini-2.5-flash is retired for new API projects; gemini-2.0-flash is
+        // the current, broadly-available multimodal model (documents + vision).
+        'description_model' => env('AI_DESCRIPTION_MODEL', 'gemini-2.0-flash'),
         'embedding_model' => env('AI_EMBEDDING_MODEL', 'gemini-embedding-001'),
         'embedding_dimensions' => (int) env('AI_EMBEDDING_DIMENSIONS', 1536),
         'database_vector_dimensions' => (int) env(
